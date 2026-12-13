@@ -189,6 +189,15 @@
         #skill-2 { bottom: 85px; right: 90px; border-color: #00e676; }
         #skill-1 { bottom: 10px; right: 150px; border-color: #ff9100; }
 
+        .pick-center-stage { position: relative; }
+        .challenger-slot { position: absolute; right: 18px; bottom: 18px; width: 96px; padding: 8px 6px; background: rgba(20, 30, 55, 0.92); border: 2px solid #f3c654; border-radius: 12px; text-align: center; cursor: pointer; z-index: 5; }
+        .challenger-slot .cs-icon { font-size: 1.8rem; line-height: 1.1; }
+        .challenger-slot .cs-name { font-size: 0.85rem; color: #f3c654; font-weight: bold; }
+        .challenger-slot .cs-label { font-size: 0.65rem; color: #94a3b8; }
+        .chal-item { background: rgba(30, 41, 70, 0.9); border: 2px solid #334155; border-radius: 12px; padding: 8px 4px; text-align: center; cursor: pointer; }
+        .chal-item.sel { border-color: #f3c654; box-shadow: 0 0 10px rgba(243, 198, 84, 0.6); }
+        .chal-item .ci { font-size: 1.9rem; }
+        .chal-item .cn { font-size: 0.8rem; color: #e2e8f0; }
         .modal-backdrop {
             position: absolute; top: 0; left: 0; width: 100%; height: 100%;
             background: rgba(4, 9, 18, 0.88); z-index: 1800;
@@ -525,6 +534,19 @@
         </div>
     </div>
 
+    <div id="challenger-modal" class="modal-backdrop hidden" style="z-index: 1700;">
+        <div class="modal-card" style="max-width: 640px; width: 94%;">
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; border-bottom:1px solid #334155;">
+                <span style="color:#f3c654; font-weight:bold; font-size:1.1rem;">挑戰者技能</span>
+                <button id="btn-chal-close" style="background:none; border:none; color:#e2e8f0; font-size:1.3rem; cursor:pointer;">✕</button>
+            </div>
+            <div style="display:flex; gap:14px; padding:14px; flex-wrap:wrap;">
+                <div id="chal-grid" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; flex:1 1 260px;"></div>
+                <div id="chal-detail" style="flex:1 1 220px; color:#e2e8f0; display:flex; flex-direction:column; gap:8px;"></div>
+            </div>
+        </div>
+    </div>
+
     <div id="pick-screen" class="pick-screen-overlay hidden">
         <div class="pick-top-bar">
             <div class="pick-tabs">
@@ -541,6 +563,11 @@
                 <div class="stage-hero-info">
                     <h2 id="selected-hero-name" style="color:#f3c654; font-size: 1.8rem;">凡恩</h2>
                     <p id="selected-hero-type" style="color:#aaa; font-size: 0.95rem;">射手 / 遠距輸出</p>
+                </div>
+                <div class="challenger-slot" id="challenger-slot">
+                    <div class="cs-icon" id="cs-icon">💨</div>
+                    <div class="cs-name" id="cs-name">瞬移</div>
+                    <div class="cs-label">挑戰者技能</div>
                 </div>
             </div>
 
@@ -844,6 +871,8 @@ bindClick('rs-tab-stat', () => { resultTab = 'stat'; document.getElementById('rs
 bindClick('rs-tab-detail', () => { resultTab = 'detail'; document.getElementById('rs-tab-detail').classList.add('active'); document.getElementById('rs-tab-stat').classList.remove('active'); renderResultBody(); });
     bindClick('btn-back-lobby', () => backToLobby());
     bindClick('btn-challenger-spell', () => castChallengerSpell());
+bindClick('challenger-slot', () => openChallengerModal());
+bindClick('btn-chal-close', () => document.getElementById('challenger-modal').classList.add('hidden'));
     bindClick('btn-heal-spell', () => castHealSpell());
     bindClick('btn-active-item', () => triggerActiveItemSkill(0));
     bindClick('btn-active-item-2', () => triggerActiveItemSkill(1));
@@ -1810,19 +1839,121 @@ function buildHeroSelectGrid() {
     });
 }
 
+// ================= 挑戰者技能 =================
+const CHALLENGERS = {
+    blink:  { id: 'blink',  name: '瞬移',   icon: '💨', cd: 90, range: '中距離', desc: '向指定方向位移 150。' },
+    slash:  { id: 'slash',  name: '斬殺',   icon: '🗡️', cd: 60, range: '自身範圍·中', desc: '對周遭所有敵人造成該單位 6% 已損生命值的傷害。成功斬殺一個敵人後，減少 90% 的冷卻。' },
+    stun:   { id: 'stun',   name: '暈眩',   icon: '💫', cd: 60, range: '自身範圍·中', desc: '對周遭所有敵人造成 1 秒暈眩。' },
+    weaken: { id: 'weaken', name: '弱化',   icon: '🕸️', cd: 60, range: '自身範圍·中', desc: '自身減傷 20% 持續 4 秒，並在自身召喚一個跟著自己的法陣，降低法陣中所有敵人 20% 的輸出（物傷、魔傷、真實傷害、額外傷害），持續 4 秒。' },
+    heal:   { id: 'heal',   name: '治癒',   icon: '💚', cd: 60, range: '自身範圍·長', desc: '對周遭及自身加速 30% 持續 3 秒，並恢復範圍內所有隊友 1200 生命值。' },
+    seed:   { id: 'seed',   name: '至暗之種', icon: '🌑', cd: 90, range: '自身範圍·0', desc: '使用後獲得 1000 的護盾（3 秒），並減少自身所有技能當下 50% 的冷卻。' },
+    frenzy: { id: 'frenzy', name: '狂熱',   icon: '🔥', cd: 60, range: '自身範圍·0', desc: '使用後增加自身 10% 輸出持續 5 秒，並增加 20% 物理吸血及 25% 魔法吸血持續 5 秒。' }
+};
+function getChal() {
+    let id = currentUserData && currentUserData.challenger;
+    return CHALLENGERS[id] || CHALLENGERS.blink;
+}
+function applyChallengerHud() {
+    const c = getChal();
+    const ic = document.getElementById('challenger-icon'); if (ic) ic.innerText = c.icon;
+    const lb = document.getElementById('lbl-challenger'); if (lb) lb.innerText = c.name;
+    const si = document.getElementById('cs-icon'); if (si) si.innerText = c.icon;
+    const sn = document.getElementById('cs-name'); if (sn) sn.innerText = c.name;
+}
+let chalPreview = 'blink';
+function renderChallengerModal() {
+    const grid = document.getElementById('chal-grid'), det = document.getElementById('chal-detail');
+    if (!grid || !det) return;
+    grid.innerHTML = '';
+    Object.values(CHALLENGERS).forEach(c => {
+        const d = document.createElement('div');
+        d.className = 'chal-item' + (c.id === chalPreview ? ' sel' : '');
+        d.innerHTML = `<div class="ci">${c.icon}</div><div class="cn">${c.name}</div>`;
+        d.onclick = () => { chalPreview = c.id; renderChallengerModal(); };
+        grid.appendChild(d);
+    });
+    const c = CHALLENGERS[chalPreview];
+    det.innerHTML = `
+        <div style="font-size:1.2rem; color:#f3c654; font-weight:bold;">${c.icon} ${c.name}</div>
+        <div style="color:#fbbf24; font-weight:bold;">⏳ CD：${c.cd} 秒　<span style="color:#94a3b8; font-weight:normal;">（${c.range}）</span></div>
+        <div style="font-size:0.88rem; line-height:1.55;">${c.desc}</div>
+        <div style="font-size:0.78rem; color:#4ade80;">※ 無論選哪個，都另外有「恢復」：恢復自身 10% 最大生命值，冷卻 30 秒。</div>
+        <button id="btn-chal-confirm" style="margin-top:auto; padding:10px; background:linear-gradient(#f3c654,#d4a017); border:none; border-radius:10px; font-weight:bold; font-size:1rem; cursor:pointer;">選定</button>`;
+    const btn = document.getElementById('btn-chal-confirm');
+    if (btn) btn.onclick = () => {
+        currentUserData.challenger = chalPreview; saveUserData();
+        applyChallengerHud();
+        document.getElementById('challenger-modal').classList.add('hidden');
+    };
+}
+function openChallengerModal() {
+    chalPreview = getChal().id;
+    renderChallengerModal();
+    document.getElementById('challenger-modal').classList.remove('hidden');
+}
+function chalEnemiesIn(r) {
+    return entities.filter(e => e.alive && e.team !== player.team && !(e instanceof Building) && !e.isUntargetable && Math.hypot(e.x - player.x, e.y - player.y) <= r + e.radius);
+}
+function challengerWorldTick() {
+    const dt = 1 / 60;
+    entities.forEach(e => {
+        if ((e.weakenedT || 0) > 0) e.weakenedT -= dt;
+        if (e instanceof Hero) ['weakenSelfT', 'weakenAuraT', 'healSpeedT', 'frenzyT'].forEach(k => { if ((e[k] || 0) > 0) e[k] -= dt; });
+    });
+    entities.forEach(h => {   // 弱化法陣：跟著施放者，降低範圍內敵人的輸出
+        if (h instanceof Hero && h.alive && (h.weakenAuraT || 0) > 0) {
+            entities.forEach(e => { if (e.alive && e.team !== h.team && !(e instanceof Building) && Math.hypot(e.x - h.x, e.y - h.y) <= 150 + e.radius) e.weakenedT = 0.2; });
+        }
+    });
+}
 function castChallengerSpell() {
     if (challengerCooldown > 0 || !player || !player.alive || player.isStunned || (player.isCastingAction && !(player.heroKey === 'bull' && player.bullUltActive))) return;
+    const c = getChal();
     let cReduction = player.equipBonuses.challengerCdr || 0;
-    challengerCooldown = 90 * (1 - cReduction);
-    challengerBuffTimer = 1.0;
-    let dX = joystickDir.x !== 0 ? joystickDir.x : 1;
-    let dY = joystickDir.y !== 0 ? joystickDir.y : 0;
-    
-    for(let i=0; i<3; i++) {
-        afterimages.push({ x: player.x + dX * (i*60), y: player.y + dY * (i*60), radius: player.radius, team: player.team, life: 0.35 });
+    challengerCooldown = c.cd * (1 - cReduction);
+    if (c.id === 'blink') {
+        challengerBuffTimer = 1.0;
+        let dX = joystickDir.x !== 0 ? joystickDir.x : 1;
+        let dY = joystickDir.y !== 0 ? joystickDir.y : 0;
+        let l = Math.hypot(dX, dY) || 1; dX /= l; dY /= l;
+        for (let i = 0; i < 3; i++) {
+            afterimages.push({ x: player.x + dX * (i * 50), y: player.y + dY * (i * 50), radius: player.radius, team: player.team, life: 0.35 });
+        }
+        player.startDash(player.x + dX * 150, player.y + dY * 150, 60);
+        attackEffects.push({ x: player.x, y: player.y, life: 0.4, radius: 35, color: '#00d2ff' });
+    } else if (c.id === 'slash') {
+        let killed = false;
+        chalEnemiesIn(150).forEach(e => {
+            let d = Math.max(0, (e.maxHp - e.hp)) * 0.06;
+            e.takeDamage(d, player.team, 'true', player);
+            damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#ffffff', life: 0.9 });
+            if (!e.alive) killed = true;
+        });
+        if (killed) challengerCooldown *= 0.1;   // 斬殺成功：減少 90% 冷卻
+        attackEffects.push({ x: player.x, y: player.y, life: 0.5, radius: 150, color: '#ef4444' });
+    } else if (c.id === 'stun') {
+        chalEnemiesIn(150).forEach(e => { if (e.applyStun) e.applyStun(1.0); });
+        attackEffects.push({ x: player.x, y: player.y, life: 0.5, radius: 150, color: '#facc15' });
+    } else if (c.id === 'weaken') {
+        player.weakenSelfT = 4; player.weakenAuraT = 4;
+        attackEffects.push({ x: player.x, y: player.y, life: 0.5, radius: 150, color: '#a78bfa' });
+    } else if (c.id === 'heal') {
+        entities.forEach(e => {
+            if (e instanceof Hero && e.alive && e.team === player.team && Math.hypot(e.x - player.x, e.y - player.y) <= 240 + e.radius) {
+                e.hp = Math.min(e.maxHp, e.hp + 1200 * healMult(e));
+                e.healSpeedT = 3;
+            }
+        });
+        attackEffects.push({ x: player.x, y: player.y, life: 0.6, radius: 240, color: '#00e676' });
+    } else if (c.id === 'seed') {
+        player.shield = (player.shield || 0) + 1000;
+        setTimeout(() => { if (player) player.shield = Math.max(0, (player.shield || 0) - 1000); }, 3000);
+        for (let i = 1; i <= 3; i++) if (skillCooldowns[i] > 0) skillCooldowns[i] *= 0.5;   // 當下剩餘冷卻減半
+        attackEffects.push({ x: player.x, y: player.y, life: 0.6, radius: 60, color: '#6d28d9' });
+    } else if (c.id === 'frenzy') {
+        player.frenzyT = 5;
+        attackEffects.push({ x: player.x, y: player.y, life: 0.6, radius: 60, color: '#f97316' });
     }
-    player.startDash(player.x + dX * 200, player.y + dY * 200, 60);
-    attackEffects.push({ x: player.x, y: player.y, life: 0.4, radius: 35, color: '#00d2ff' });
     updateSkillUI();
 }
 
@@ -1831,7 +1962,7 @@ function castHealSpell() {
     let cReduction = player.equipBonuses.challengerCdr || 0;
     healSpellCooldown = 30 * (1 - cReduction);
     healActiveTimer = 2.0;
-    player.hp = Math.min(player.maxHp, player.hp + (player.maxHp * 0.35) * healMult(player));
+    player.hp = Math.min(player.maxHp, player.hp + (player.maxHp * 0.10) * healMult(player));   // 恢復：自身 10% 最大生命值
     attackEffects.push({ x: player.x, y: player.y, life: 0.6, radius: 55, color: '#00e676' });
     updateSkillUI();
 }
@@ -2029,7 +2160,7 @@ function confirmStartGame() {
     gameTimeSeconds = 0; passiveExpTimer = 0; hasFirstBloodOccurred = false;
     skillCooldowns = { 1: 0, 2: 0, 3: 0 };
     skillLevels = { 1: 0, 2: 0, 3: 0 };
-    challengerCooldown = 0; healSpellCooldown = 0; healActiveTimer = 0; challengerBuffTimer = 0;
+    challengerCooldown = 0; healSpellCooldown = 0; healActiveTimer = 0; challengerBuffTimer = 0; applyChallengerHud();
     unallocatedPoints = 1;
     activeSkillDrag = null;
     preorderedItemId = null; preorderSlots = [null, null, null, null, null, null]; shopBarMode = 'equip'; poSwapSel = -1; currentShopCategory = 'attack'; clearBannerQueue();
@@ -2476,6 +2607,11 @@ class Entity {
                 attackerEntity.hp = Math.min(attackerEntity.maxHp, attackerEntity.hp + healV);
             }
         }
+        if (attackerEntity && attackerEntity !== this) {
+            if ((attackerEntity.weakenedT || 0) > 0) dmg *= 0.8;   // 弱化：敵人輸出 -20%（含真實、額外傷害）
+            if ((attackerEntity.frenzyT || 0) > 0) dmg *= 1.1;     // 狂熱：+10% 輸出
+        }
+        if ((this.weakenSelfT || 0) > 0) dmg *= 0.8;               // 弱化：自身減傷 20%
         if (this instanceof Hero) {
             this.outOfCombatTimer = 0; 
             if (this.isUntargetable) return;
@@ -2572,6 +2708,7 @@ class Entity {
         if (attackerEntity && attackerEntity instanceof Hero && attackerEntity !== this && attackerEntity.alive && dmg > 0 && attackerEntity.equipBonuses) {
             let lsB = attackerEntity.equipBonuses;
             let lsRate = (type === 'physical') ? (lsB.physLifesteal || 0) : (type === 'magical' ? ((lsB.spellLifesteal || 0) + (attackerEntity.heroKey === 'maga' ? (attackerEntity.magaChainStacks || 0) * 0.05 : 0)) : 0);
+            if ((attackerEntity.frenzyT || 0) > 0) lsRate += (type === 'physical') ? 0.20 : (type === 'magical' ? 0.25 : 0);   // 狂熱：+20% 物理吸血、+25% 魔法吸血
             if (lsRate > 0) {
                 let effDmg = Math.min(dmg, Math.max(0, this.hp));
                 attackerEntity.hp = Math.min(attackerEntity.maxHp, attackerEntity.hp + effDmg * lsRate * healMult(attackerEntity));
@@ -4331,6 +4468,7 @@ Hero.prototype.update = function() {
     if (this.heroKey === 'tarra' && this.tarraUltimateTimer > 0) speedMult += 0.40;
     if (this.heroKey === 'biluoer' && this.biluoerBeast) speedMult *= 1.5;
     if (this.heroKey === 'maga' && this.magaS3 && this.magaS3.state === 'ghost') speedMult += 0.30;
+    if ((this.healSpeedT || 0) > 0) speedMult += 0.30;   // 治癒：加速 30%
     if (this.heroKey === 'sajia' && this.sjFlight) speedMult += 0.20;   // 起飛：加速 20%
     if (this.heroKey === 'su') { if (this.suStealth) speedMult += 0.20; if ((this.suS3Timer || 0) > 0) speedMult += 0.40; }
     if (this.heroKey === 'slimz') {
@@ -6921,10 +7059,10 @@ function updateSkillUI() {
     }
     if (chalPill) {
         if (challengerCooldown > 0) {
-            chalPill.innerText = `順移 ${Math.ceil(challengerCooldown)}s`;
+            chalPill.innerText = `${getChal().name} ${Math.ceil(challengerCooldown)}s`;
             chalPill.style.color = '#f87171';
         } else {
-            chalPill.innerText = '順移就緒';
+            chalPill.innerText = `${getChal().name}就緒`;
             chalPill.style.color = '#38bdf8';
         }
     }
@@ -7376,6 +7514,7 @@ function gameLoop() {
     });
     entities = entities.filter(e => e.alive || e instanceof Hero);
     suWorldTick();
+    challengerWorldTick();
     xyFoxOrbTick();
     sjWorldTick();
     if (player && player.heroKey === 'su' && (++suUiFrame % 6 === 0)) updateSkillUI();
@@ -7574,6 +7713,11 @@ function gameLoop() {
         ctx.fillStyle = '#fef9c3'; ctx.shadowColor = '#facc15'; ctx.shadowBlur = 14;
         ctx.beginPath(); ctx.arc(b.x, b.y, 12, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
+    });
+    entities.forEach(h => {   // 弱化法陣：跟著施放者
+        if (!(h instanceof Hero) || !h.alive || (h.weakenAuraT || 0) <= 0) return;
+        ctx.save(); ctx.fillStyle = 'rgba(167, 139, 250, 0.16)'; ctx.strokeStyle = 'rgba(196, 181, 253, 0.85)'; ctx.lineWidth = 3; ctx.setLineDash([10, 6]);
+        ctx.beginPath(); ctx.arc(h.x, h.y, 150, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
     });
     entities.forEach(h => {   // 莫拉：第一次位移的原點（影子）標記
         if (!(h instanceof Hero) || !h.alive || h.heroKey !== 'murad' || !h.muradShadowPos) return;
@@ -7866,6 +8010,8 @@ function gameLoop() {
 
     requestAnimationFrame(gameLoop);
 }
+
+applyChallengerHud();   // 載入完成後，更新挑戰者技能的圖示與名稱
 </script>
 </body>
 </html>
