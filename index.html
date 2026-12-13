@@ -4005,9 +4005,10 @@ function dyOnDamaged(h, dmg, attacker) {
     if ((h.dyRedT || 0) > 0) dmg *= (1 - (h.dyRedV || 0));
     return dmg;
 }
-function dyCounter(h, target, g) {   // 格擋成功後的反擊：衝向攻擊者，打完翻回原位
+function dyCounter(h, target, g) {   // 格擋成功後的反擊：衝向攻擊者、擊飛，把他翻到原本盾牌的位置，自己翻回原位
     h.dyGuard = null;
-    let ox = h.x, oy = h.y;
+    const ox = h.x, oy = h.y;
+    const shieldX = ox + g.dx * 10, shieldY = oy + g.dy * 10;   // 原本盾牌（黃線）的位置
     let vx = target.x - h.x, vy = target.y - h.y, dist = Math.hypot(vx, vy) || 1;
     let go = Math.min(dist - 20, 150);
     if (go > 0) { let c = clampPosition(h.x + vx / dist * go, h.y + vy / dist * go, h.radius); h.startDash(c.x, c.y, 55); }
@@ -4016,10 +4017,16 @@ function dyCounter(h, target, g) {   // 格擋成功後的反擊：衝向攻擊�
         target.takeDamage(d, h.team, 'physical', h);
         damageTexts.push({ x: target.x, y: target.y - 40, value: `${Math.floor(d)}`, color: '#fbbf24', life: 0.9 });
         target.isSlowed = true; target.slowFactor = 0.6; setTimeout(() => { if (target) target.isSlowed = false; }, 1000);
-        if (g.enh && target.applyStun) target.applyStun(0.5, '擊飛');
         dyAddMountain(h, 8);
+        // 擊飛，並把該敵人翻到原本盾牌的位置
+        if (target.applyStun) target.applyStun(g.enh ? 1.0 : 0.5, '擊飛');
+        setTimeout(() => {
+            if (!isRunning || !target.alive) return;
+            let tx = shieldX - target.x, ty = shieldY - target.y, frames = 18;
+            target._push = { dx: tx / frames, dy: ty / frames, f: frames };
+        }, 120);
     }
-    setTimeout(() => { if (isRunning && h.alive) h.startDash(ox, oy, 45); }, 300);   // 翻回原本的位置
+    setTimeout(() => { if (isRunning && h.alive) h.startDash(ox, oy, 45, 0.25); }, 300);   // 斷岳翻回原本的位置
 }
 function dyEndUlt(h) {
     h.dyUlt = null;
@@ -7938,9 +7945,9 @@ function gameLoop() {
     });
     entities.forEach(h => {   // 斷岳：防禦架勢（前方黃線）
         if (!(h instanceof Hero) || !h.alive || h.heroKey !== 'duanyue' || !h.dyGuard) return;
-        let g = h.dyGuard, fx = h.x + g.dx * 45, fy = h.y + g.dy * 45, px = -g.dy, py = g.dx;
+        let g = h.dyGuard, fx = h.x + g.dx * 10, fy = h.y + g.dy * 10, px = -g.dy, py = g.dx;
         ctx.save(); ctx.strokeStyle = g.enh ? '#fde047' : '#facc15'; ctx.lineWidth = g.enh ? 9 : 6; ctx.lineCap = 'round'; ctx.shadowColor = '#f59e0b'; ctx.shadowBlur = 10;
-        ctx.beginPath(); ctx.moveTo(fx - px * 55, fy - py * 55); ctx.lineTo(fx + px * 55, fy + py * 55); ctx.stroke(); ctx.restore();
+        ctx.beginPath(); ctx.moveTo(fx - px * 75, fy - py * 75); ctx.lineTo(fx + px * 75, fy + py * 75); ctx.stroke(); ctx.restore();
     });
     entities.forEach(h => {   // 弱化法陣：跟著施放者
         if (!(h instanceof Hero) || !h.alive || (h.weakenAuraT || 0) <= 0) return;
