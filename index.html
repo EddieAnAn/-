@@ -8275,5 +8275,26 @@ function gameLoop() {
 
 applyChallengerHud();   // 載入完成後，更新挑戰者技能的圖示與名稱
 </script>
+
+<script type="module">
+  // Firebase（Analytics）：由 Firebase 主控台提供的網頁設定
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
+  import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-analytics.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyC4Ct2QejvFkVR4AFt7U5DSCx9Z8Z8LzJI",
+    authDomain: "area-of-valor-2652e.firebaseapp.com",
+    projectId: "area-of-valor-2652e",
+    storageBucket: "area-of-valor-2652e.firebasestorage.app",
+    messagingSenderId: "806508799548",
+    appId: "1:806508799548:web:8ee25cc5e8c1759c3f0539",
+    measurementId: "G-LC6WCV1XD4"
+  };
+
+  try {
+    const app = initializeApp(firebaseConfig);
+    getAnalytics(app);
+  } catch (e) { console.warn('Firebase 初始化失敗（不影響遊戲）', e); }
+</script>
 </body>
 </html>
