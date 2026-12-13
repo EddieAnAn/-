@@ -1773,6 +1773,11 @@ const HERO_DB = {
         atk: 140, atkGrowth: 18, atkInterval: 0.5, atkRecovery: 0.3, range: 240,
         skillConfig: { 1: { type: 'direction', range: 240, width: 30 }, 2: { type: 'direction', range: 240, width: 30 }, 3: { type: 'range', range: 150 } }
     },
+    'duanyue': {
+        name: '斷岳', type: '坦克 / 山勢', role: 'tank', baseHp: 7200, hpGrowth: 300,
+        atk: 160, atkGrowth: 12, atkInterval: 0.8, atkRecovery: 0.35, range: 60,
+        skillConfig: { 1: { type: 'direction', range: 60, width: 110 }, 2: { type: 'direction', range: 150, width: 60 }, 3: { type: 'position', range: 240, circleRadius: 180 } }
+    },
 };
 
 { const _b = HERO_DB.biluoer, _m = HERO_DB.maga; delete HERO_DB.maga; delete HERO_DB.biluoer; HERO_DB.biluoer = _b; HERO_DB.maga = _m; }
@@ -2411,6 +2416,9 @@ document.querySelectorAll('.skill-btn').forEach(btn => {
             if (skillId === 1) cfg = { type: 'direction', range: 60 };
             else if (skillId === 2) cfg = { type: 'direction', range: 150 };
             else cfg = { type: 'direction', range: 180 };
+        } else if (player.heroKey === 'duanyue' && skillId === 3) {
+            let st = player.dyUlt ? player.dyUlt.stage : 1;
+            cfg = st === 1 ? { type: 'position', range: 240, circleRadius: 180 } : (st === 2 ? { type: 'direction', range: 300, width: 200 } : { type: 'position', range: 240, circleRadius: 240 });
         } else if (player.heroKey === 'su' && skillId === 1) {
             cfg = { type: 'range', range: 300 + ((skillLevels[1] || 1) - 1) * 10 };   // 哨鷹視野範圍
         } else if (player.heroKey === 'su' && skillId === 3) {
@@ -2623,6 +2631,7 @@ class Entity {
             if (this.heroKey === 'bull') dmg *= (1 - Math.min(0.20, Math.floor((this.bullRage || 0) / 5) * 0.01));
             if (this.heroKey === 'xuanying') dmg *= (1 - xyReduction(this));
             if (this.heroKey === 'sajia' && (this.sjChain || this.sjFlight)) dmg *= 0.6;   // 大招期間：40% 減傷
+            if (this.heroKey === 'duanyue') dmg = dyOnDamaged(this, dmg, attackerEntity);
 
             let stats = this.getFullStats();
             let attBonuses = (attackerEntity && attackerEntity.equipBonuses) ? attackerEntity.equipBonuses : {};
@@ -3962,6 +3971,84 @@ function sjWorldTick() {
     }
 }
 
+// ================= 斷岳 =================
+function dyCds(h) { return h.isPlayer ? skillCooldowns : h.aiCds; }
+function dyLv(h, id) { return (h.isPlayer ? skillLevels[id] : (h.aiLvls ? h.aiLvls[id] : 1)) || 1; }
+function dyMountainReduction(h) {
+    let m = h.dyMountain || 0;
+    return m >= 100 ? 0.25 : (m >= 80 ? 0.20 : (m >= 60 ? 0.15 : (m >= 40 ? 0.10 : (m >= 20 ? 0.05 : 0))));   // 山勢減傷（不疊加）
+}
+function dyAddMountain(h, n) { h.dyMountain = Math.min(100, (h.dyMountain || 0) + n); }
+function dyPush(e, dx, dy, dist, sec) {   // 擊退：在 sec 秒內往 (dx,dy) 推 dist
+    let l = Math.hypot(dx, dy) || 1;
+    let frames = Math.max(1, Math.round(sec * 60));
+    e._push = { dx: dx / l * dist / frames, dy: dy / l * dist / frames, f: frames };
+    if (e.applyStun) e.applyStun(sec, '擊退');
+}
+function dyOnDamaged(h, dmg, attacker) {
+    dmg *= (1 - dyMountainReduction(h));
+    if (attacker instanceof Hero && attacker.team !== h.team) {
+        let g = h.dyGuard;
+        if (g && !g.used) {   // 防禦架勢：正面/側面減傷，背面沒有
+            let vx = attacker.x - h.x, vy = attacker.y - h.y, vl = Math.hypot(vx, vy) || 1;
+            let cos = (vx * g.dx + vy * g.dy) / vl;
+            let red = cos >= 0.5 ? (g.enh ? 0.9 : 0.7) : (cos > -0.5 ? (g.enh ? 0.5 : 0.3) : 0);
+            if (red > 0) {
+                dmg *= (1 - red);
+                g.used = true;
+                dyAddMountain(h, 12);   // 成功格擋 +12 山勢
+                setTimeout(() => { if (isRunning && h.alive && attacker.alive) dyCounter(h, attacker, g); }, 0);
+            }
+        }
+        if ((h.dyGainCd || 0) <= 0) { dyAddMountain(h, 4); h.dyGainCd = 0.5; }   // 受到敵方英雄傷害 +4（每 0.5 秒最多一次）
+    }
+    if ((h.dyRedT || 0) > 0) dmg *= (1 - (h.dyRedV || 0));
+    return dmg;
+}
+function dyCounter(h, target, g) {   // 格擋成功後的反擊：衝向攻擊者，打完翻回原位
+    h.dyGuard = null;
+    let ox = h.x, oy = h.y;
+    let vx = target.x - h.x, vy = target.y - h.y, dist = Math.hypot(vx, vy) || 1;
+    let go = Math.min(dist - 20, 150);
+    if (go > 0) { let c = clampPosition(h.x + vx / dist * go, h.y + vy / dist * go, h.radius); h.startDash(c.x, c.y, 55); }
+    if (dist <= 150 + target.radius + 20) {
+        let d = calcRandomDmg((350 + (dyLv(h, 1) - 1) * 50 + h.getEffectiveAtk() * 1.0) * (g.enh ? 1.5 : 1));
+        target.takeDamage(d, h.team, 'physical', h);
+        damageTexts.push({ x: target.x, y: target.y - 40, value: `${Math.floor(d)}`, color: '#fbbf24', life: 0.9 });
+        target.isSlowed = true; target.slowFactor = 0.6; setTimeout(() => { if (target) target.isSlowed = false; }, 1000);
+        if (g.enh && target.applyStun) target.applyStun(0.5, '擊飛');
+        dyAddMountain(h, 8);
+    }
+    setTimeout(() => { if (isRunning && h.alive) h.startDash(ox, oy, 45); }, 300);   // 翻回原本的位置
+}
+function dyEndUlt(h) {
+    h.dyUlt = null;
+    if (h.statusDuration > 100) h.setStatus('', 0);
+    let lv = dyLv(h, 3);
+    dyCds(h)[3] = Math.max(8, 35 - (lv - 1) * 3) * (1 - (h.equipBonuses.cdr || 0));
+    if (h === getHumanPlayer()) updateSkillUI();
+}
+function dyWorldTick() {
+    const dt = 1 / 60;
+    entities.forEach(e => {
+        if (e._push) {
+            let c = clampPosition(e.x + e._push.dx, e.y + e._push.dy, e.radius);
+            e.x = c.x; e.y = c.y;
+            if (--e._push.f <= 0) e._push = null;
+        }
+        if (!(e instanceof Hero) || e.heroKey !== 'duanyue') return;
+        if ((e.dyGainCd || 0) > 0) e.dyGainCd -= dt;
+        if ((e.dyRedT || 0) > 0) e.dyRedT -= dt;
+        if (!e.alive) { e.dyGuard = null; e.dyUlt = null; e.dyBusy = false; return; }
+        if (e.dyGuard) { e.dyGuard.t -= dt; if (e.dyGuard.t <= 0) e.dyGuard = null; }
+        if (e.dyUlt && !e.dyBusy) {
+            e.dyUlt.t -= dt;
+            if (e.dyUlt.t <= 0) dyEndUlt(e);   // 銜接時間用完
+            else if (e.isPlayer && e.statusDuration <= 0.1) e.setStatus(`斷岳·第${e.dyUlt.stage}階段（${Math.ceil(e.dyUlt.t)} 秒內）`, 1);
+        }
+    });
+}
+
 function magaSkillUsed(h) {   // 被動：每次使用完技能疊一隻蝙蝠（最多 8 層）
     if ((h.magaStacks || 0) <= 0) { h.magaIdle = 0; h.magaDecay = 0; }
     h.magaStacks = Math.min(8, (h.magaStacks || 0) + 1);
@@ -4678,6 +4765,7 @@ function getAttackRangeOf(player) {
 
 function getHeroPassiveBarInfo(h) {
     if (!(h instanceof Hero)) return null;
+    if (h.heroKey === 'duanyue') return { ratio: (h.dyMountain || 0) / 100, segments: 5, color: (h.dyMountain || 0) >= 100 ? '#fde047' : '#d97706', label: `山勢 ${Math.floor(h.dyMountain || 0)}/100` };
     if (h.heroKey === 'sajia') return { ratio: (h.sjEnh || 0) > 0 ? 1 : (h.sjAtkCnt || 0) / 3, segments: 3, color: (h.sjEnh || 0) > 0 ? '#a78bfa' : '#38bdf8', label: (h.sjEnh || 0) > 0 ? '強化普攻就緒' : `普攻 ${h.sjAtkCnt || 0}/3` };
     if (h.heroKey === 'xuanying') return { ratio: (h.xyEnergy || 0) / 300, segments: 3, color: '#f59e0b', label: `能量 ${Math.floor(h.xyEnergy || 0)}/300` };
     if (h.heroKey === 'su') return { ratio: h.suStealth ? 1 : Math.max(0, Math.min(1, (h.suAway || 0) / 3)), segments: 1, color: h.suStealth ? '#94a3b8' : '#475569', label: h.suStealth ? '隱形' : '現形' };
@@ -5363,6 +5451,136 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
 
     if (player.equipBonuses.hasElementalForce && (player.equipBonuses.elementalCd || 0) <= 0) {
         player.elementalReady = true;
+    }
+
+    if (heroKey === 'duanyue') {
+        if (player.dyBusy) return;
+        const atkP = pAtkBonus;
+        const enemies = () => entities.filter(e => e.alive && e.team !== player.team && !(e instanceof Building) && !e.isUntargetable);
+        let enh = false;
+        if (skillId <= 2 && (player.dyMountain || 0) >= 100) { enh = true; player.dyMountain = 0; }   // 山勢 100：強化並消耗全部
+        if (skillId === 1) {   // 裂山斬：防禦架勢 0.8 秒
+            skillCooldowns[1] = Math.max(3, 8 - (sLv - 1) * 0.5) * cdrMult;
+            player.dyGuard = { t: 0.8, dx: dirX, dy: dirY, enh: enh, used: false };
+            player.attackLockTimer = Math.max(player.attackLockTimer, 48);
+            player.rotation = Math.atan2(dirY, dirX);
+            player.setStatus(enh ? '強化·防禦架勢' : '防禦架勢', 0.8);
+        } else if (skillId === 2) {   // 突進揮劍
+            skillCooldowns[2] = Math.max(3, 10 - (sLv - 1) * 0.6) * cdrMult;
+            let dist = enh ? 240 : 150;
+            let ox = player.x, oy = player.y;
+            player.setCC('霸體', 0.3);
+            let c = clampPosition(ox + dirX * dist, oy + dirY * dist, player.radius);
+            player.startDash(c.x, c.y, 40);
+            let dmg2 = 500 + (sLv - 1) * 60 + atkP * 0.8;
+            enemies().forEach(e => {
+                if (!inDirRect(e, ox, oy, dirX, dirY, dist, 45 + e.radius)) return;
+                let d = calcRandomDmg(dmg2);
+                e.takeDamage(d, player.team, 'physical', player);
+                damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#fbbf24', life: 0.8 });
+                if (e instanceof Hero) {
+                    dyAddMountain(player, 8);
+                    dyPush(e, dirX, dirY, 110, 0.5);   // 擊退 0.5 秒
+                    if (enh) setTimeout(() => { if (e && e.alive && e.applyStun) e.applyStun(0.5, '暈眩'); }, 500);
+                }
+            });
+            setTimeout(() => {   // 突進結束後：周圍護盾
+                if (!isRunning || !player.alive) return;
+                let amt = (500 + player.maxHp * 0.10) * (enh ? 1.5 : 1);
+                xyAddShield(player, amt, 3);
+                if (enh) entities.forEach(a => { if (a instanceof Hero && a.alive && a !== player && a.team === player.team && Math.hypot(a.x - player.x, a.y - player.y) <= 150 + a.radius) xyAddShield(a, amt, 3); });
+                skillEffects.push({ x: player.x, y: player.y, life: 0.5, size: 150, color: 'rgba(250, 204, 21, 0.3)', team: player.team });
+            }, 160);
+        } else if (skillId === 3) {   // 天崩・五岳歸一
+            let u = player.dyUlt;
+            if (!u && skillCooldowns[3] > 0) return;
+            if (!u) {   // ---- 第一階段：撼地 ----
+                let d1 = Math.min(typeof customDist === 'number' ? customDist : 240, 240);
+                let px = player.x + dirX * d1, py = player.y + dirY * d1;
+                player.dyBusy = true;
+                player.dyUlt = { stage: 2, t: 3, p1: false, p2: false, p3: false };
+                skillCooldowns[3] = 0;
+                player.attackLockTimer = Math.max(player.attackLockTimer, 36);
+                player.setStatus('撼地蓄力', 0.6);
+                skillEffects.push({ x: px, y: py, life: 0.6, size: 180, color: 'rgba(250, 204, 21, 0.18)', team: player.team });
+                setTimeout(() => {
+                    if (!isRunning || !player.alive) { player.dyBusy = false; return; }
+                    let n = 0;
+                    skillEffects.push({ x: px, y: py, life: 0.4, size: 180, color: 'rgba(250, 204, 21, 0.45)', team: player.team });
+                    enemies().forEach(e => {
+                        if (Math.hypot(e.x - px, e.y - py) > 180 + e.radius) return;
+                        let d = calcRandomDmg(400 + (sLv - 1) * 100 + atkP * 0.8);
+                        e.takeDamage(d, player.team, 'physical', player);
+                        damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#fbbf24', life: 0.8 });
+                        if (e instanceof Hero) { n++; dyAddMountain(player, 8); e.isSlowed = true; e.slowFactor = 0.6; setTimeout(() => { if (e) e.isSlowed = false; }, 1000); }
+                    });
+                    player.dyRedV = 0.2; player.dyRedT = 2;
+                    if (player.dyUlt) { player.dyUlt.p1 = n > 0; player.dyUlt.t = 3; }
+                    player.dyBusy = false;
+                    player.setStatus(n > 0 ? '斷岳·第二階段（3 秒內，有額外效果）' : '斷岳·第二階段（3 秒內）', 1);
+                }, 600);
+            } else if (u.stage === 2) {   // ---- 第二階段：斷岳 ----
+                player.dyBusy = true;
+                player.attackLockTimer = Math.max(player.attackLockTimer, 60);
+                player.dyRedV = 0.6; player.dyRedT = 1;
+                player.rotation = Math.atan2(dirY, dirX);
+                player.setStatus('拔劍蓄力', 1);
+                let ox = player.x, oy = player.y;
+                skillEffects.push({ x: ox + dirX * 150, y: oy + dirY * 150, life: 1.0, size: 120, color: 'rgba(250, 204, 21, 0.12)', team: player.team });
+                setTimeout(() => {
+                    if (!isRunning || !player.alive) { player.dyBusy = false; return; }
+                    let n = 0;
+                    enemies().forEach(e => {
+                        if (!inDirRect(e, ox, oy, dirX, dirY, 300, 100 + e.radius)) return;
+                        let d = calcRandomDmg(700 + (sLv - 1) * 150 + atkP * 1.2);
+                        e.takeDamage(d, player.team, 'physical', player);
+                        damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#fbbf24', life: 0.8 });
+                        dyPush(e, dirX, dirY, 130, 0.4);
+                        if (e instanceof Hero) {
+                            n++; dyAddMountain(player, 8);
+                            if (player.dyUlt && player.dyUlt.p1) setTimeout(() => { if (e && e.alive && e.applyStun) e.applyStun(0.75, '暈眩'); }, 400);
+                        }
+                    });
+                    skillEffects.push({ x: ox + dirX * 150, y: oy + dirY * 150, life: 0.35, size: 130, color: 'rgba(250, 204, 21, 0.5)', team: player.team });
+                    player.dyBusy = false;
+                    if (n > 0 && player.dyUlt) { player.dyUlt.p2 = true; player.dyUlt.stage = 3; player.dyUlt.t = 2; player.setStatus('斷岳·第三階段（2 秒內）', 1); }
+                    else dyEndUlt(player);   // 沒命中英雄：連段結束
+                }, 1000);
+            } else if (u.stage === 3) {   // ---- 第三階段：五岳歸一 ----
+                let d3 = Math.min(typeof customDist === 'number' ? customDist : 240, 240);
+                let px = player.x + dirX * d3, py = player.y + dirY * d3;
+                let c = clampPosition(px, py, player.radius);
+                player.dyBusy = true;
+                player.startDash(c.x, c.y, 30, 0.5);   // 跳向指定位置（0.5 秒）
+                player.dyRedV = 0.4; player.dyRedT = 2;
+                setTimeout(() => {
+                    if (!isRunning || !player.alive) { player.dyBusy = false; return; }
+                    let n = 0;
+                    skillEffects.push({ x: player.x, y: player.y, life: 0.5, size: 240, color: 'rgba(250, 204, 21, 0.45)', team: player.team });
+                    enemies().forEach(e => {
+                        if (Math.hypot(e.x - player.x, e.y - player.y) > 240 + e.radius) return;
+                        let d = calcRandomDmg(900 + (sLv - 1) * 200 + atkP * 1.5);
+                        e.takeDamage(d, player.team, 'physical', player);
+                        damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#fbbf24', life: 0.8 });
+                        if (e.applyStun) e.applyStun(1.0, '擊飛');
+                        if (e instanceof Hero) { n++; dyAddMountain(player, 8); }
+                    });
+                    let uu = player.dyUlt;
+                    if (n > 0) player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.10 * healMult(player));
+                    if (uu && uu.p1 && uu.p2 && n > 0) {   // 完整連段獎勵
+                        player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.20 * healMult(player));
+                        xyAddShield(player, 600 + player.maxHp * 0.15, 3);
+                        entities.forEach(a => { if (a instanceof Hero && a.alive && a !== player && a.team === player.team && Math.hypot(a.x - player.x, a.y - player.y) <= 240 + a.radius) xyAddShield(a, 300 + a.maxHp * 0.075, 3); });
+                        dyAddMountain(player, 40);
+                        damageTexts.push({ x: player.x, y: player.y - 60, value: '五岳歸一！', color: '#fde047', life: 1.4 });
+                    }
+                    player.dyBusy = false;
+                    dyEndUlt(player);
+                }, 520);
+            }
+        }
+        updateSkillUI();
+        return;
     }
 
     if (heroKey === 'sajia') {
@@ -7518,6 +7736,7 @@ function gameLoop() {
     entities = entities.filter(e => e.alive || e instanceof Hero);
     suWorldTick();
     challengerWorldTick();
+    dyWorldTick();
     xyFoxOrbTick();
     sjWorldTick();
     if (player && player.heroKey === 'su' && (++suUiFrame % 6 === 0)) updateSkillUI();
@@ -7716,6 +7935,12 @@ function gameLoop() {
         ctx.fillStyle = '#fef9c3'; ctx.shadowColor = '#facc15'; ctx.shadowBlur = 14;
         ctx.beginPath(); ctx.arc(b.x, b.y, 12, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
+    });
+    entities.forEach(h => {   // 斷岳：防禦架勢（前方黃線）
+        if (!(h instanceof Hero) || !h.alive || h.heroKey !== 'duanyue' || !h.dyGuard) return;
+        let g = h.dyGuard, fx = h.x + g.dx * 45, fy = h.y + g.dy * 45, px = -g.dy, py = g.dx;
+        ctx.save(); ctx.strokeStyle = g.enh ? '#fde047' : '#facc15'; ctx.lineWidth = g.enh ? 9 : 6; ctx.lineCap = 'round'; ctx.shadowColor = '#f59e0b'; ctx.shadowBlur = 10;
+        ctx.beginPath(); ctx.moveTo(fx - px * 55, fy - py * 55); ctx.lineTo(fx + px * 55, fy + py * 55); ctx.stroke(); ctx.restore();
     });
     entities.forEach(h => {   // 弱化法陣：跟著施放者
         if (!(h instanceof Hero) || !h.alive || (h.weakenAuraT || 0) <= 0) return;
