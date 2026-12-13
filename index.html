@@ -4028,6 +4028,27 @@ function dyCounter(h, target, g) {   // 格擋成功後的反擊：衝向攻擊�
     }
     setTimeout(() => { if (isRunning && h.alive) h.startDash(ox, oy, 45, 0.25); }, 300);   // 斷岳翻回原本的位置
 }
+function dyEnhancedAttack(h, target) {   // 強化普攻（長距離）：位移到敵人身上並爆炸（150），附帶自身 20% 最大生命值的真實傷害
+    h.dyEnh = false;
+    h.atkCooldown = 50;
+    h.attackLockTimer = Math.max(h.attackLockTimer, 18);
+    let c = clampPosition(target.x, target.y, h.radius);
+    h.startDash(c.x, c.y, 45, 0.2);
+    setTimeout(() => {
+        if (!isRunning || !h.alive) return;
+        skillEffects.push({ x: h.x, y: h.y, life: 0.4, size: 150, color: 'rgba(250, 204, 21, 0.45)', team: h.team });
+        entities.forEach(e => {
+            if (e.alive && e.team !== h.team && !(e instanceof Building) && !e.isUntargetable && Math.hypot(e.x - h.x, e.y - h.y) <= 150 + e.radius) {
+                let d = calcRandomDmg(h.getEffectiveAtk());
+                e.takeDamage(d, h.team, 'physical', h);
+                let t = h.maxHp * 0.20;
+                e.takeDamage(t, h.team, 'true', h);
+                damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#fbbf24', life: 0.8 });
+                damageTexts.push({ x: e.x + 14, y: e.y - 62, value: `${Math.floor(t)}`, color: '#ffffff', life: 0.9 });
+            }
+        });
+    }, 200);
+}
 function dyEndUlt(h) {
     h.dyUlt = null;
     if (h.statusDuration > 100) h.setStatus('', 0);
@@ -4749,6 +4770,7 @@ function getAttackRangeOf(player) {
     if (!player) return 200;
     let attackRange = player.range;
     if (player.heroKey === 'xuanying' && (player.xyEnhType || 0) > 0) attackRange = 240;
+    if (player.heroKey === 'duanyue' && player.dyEnh) attackRange = 240;   // 強化普攻為長距離
     if (player.heroKey === 'sajia' && (player.sjEnh || 0) > 0) attackRange = 260;   // 強化普攻射程 +20   // 強化普攻為長距離
     if (player.heroKey === 'liliana') {
         attackRange = player.lilianaForm === 'human' ? 240 : 60;
@@ -5128,6 +5150,7 @@ function performAttackAs(player, mode = 'normal') {
             player.sjAtkCnt = (player.sjAtkCnt || 0) + 1;   // 每普攻 3 次得到一發強化普攻
             if (player.sjAtkCnt >= 3) { player.sjAtkCnt = 0; sjAddEnh(player, 1); }
         }
+        if (player.heroKey === 'duanyue' && player.dyEnh) { dyEnhancedAttack(player, nearestTarget); return; }
         if (player.heroKey === 'xuanying' && (player.xyEnhType || 0) > 0) { xyEnhancedAttack(player, nearestTarget); return; }
         if (player.heroKey === 'slimz') {
             player.atkCooldown = Math.round(currentInterval * equipAtkSpeedMult * 60);
@@ -5472,6 +5495,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
             player.attackLockTimer = Math.max(player.attackLockTimer, 48);
             player.rotation = Math.atan2(dirY, dirX);
             player.setStatus(enh ? '強化·防禦架勢' : '防禦架勢', 0.8);
+            player.dyEnh = true;   // 使用後獲得一個強化普攻（不可疊加）
         } else if (skillId === 2) {   // 突進揮劍
             skillCooldowns[2] = Math.max(3, 10 - (sLv - 1) * 0.6) * cdrMult;
             let dist = enh ? 240 : 150;
@@ -5479,25 +5503,27 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
             player.setCC('霸體', 0.3);
             let c = clampPosition(ox + dirX * dist, oy + dirY * dist, player.radius);
             player.startDash(c.x, c.y, 40);
-            let dmg2 = 500 + (sLv - 1) * 60 + atkP * 0.8;
-            enemies().forEach(e => {
-                if (!inDirRect(e, ox, oy, dirX, dirY, dist, 45 + e.radius)) return;
-                let d = calcRandomDmg(dmg2);
-                e.takeDamage(d, player.team, 'physical', player);
-                damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#fbbf24', life: 0.8 });
-                if (e instanceof Hero) {
-                    dyAddMountain(player, 8);
-                    dyPush(e, dirX, dirY, 110, 0.5);   // 擊退 0.5 秒
-                    if (enh) setTimeout(() => { if (e && e.alive && e.applyStun) e.applyStun(0.5, '暈眩'); }, 500);
-                }
-            });
-            setTimeout(() => {   // 突進結束後：周圍護盾
+            let dmg2 = 1000 + (sLv - 1) * 60 + atkP * 0.8;
+            setTimeout(() => {   // 位移結束後，向前揮動巨劍（範圍和位移的範圍一樣：長 dist、寬同位移）
                 if (!isRunning || !player.alive) return;
-                let amt = (500 + player.maxHp * 0.10) * (enh ? 1.5 : 1);
+                let sx = player.x, sy = player.y;
+                skillEffects.push({ x: sx + dirX * dist / 2, y: sy + dirY * dist / 2, life: 0.35, size: dist / 2 + 30, color: 'rgba(250, 204, 21, 0.4)', team: player.team });
+                enemies().forEach(e => {
+                    if (!inDirRect(e, sx, sy, dirX, dirY, dist, 45 + e.radius)) return;
+                    let d = calcRandomDmg(dmg2);
+                    e.takeDamage(d, player.team, 'physical', player);
+                    damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#fbbf24', life: 0.8 });
+                    if (e instanceof Hero) {
+                        dyAddMountain(player, 8);
+                        dyPush(e, dirX, dirY, 110, 0.5);   // 擊退 0.5 秒
+                        if (enh) setTimeout(() => { if (e && e.alive && e.applyStun) e.applyStun(0.5, '暈眩'); }, 500);
+                    }
+                });
+                let amt = (500 + player.maxHp * 0.10) * (enh ? 1.5 : 1);   // 揮劍後：周圍護盾
                 xyAddShield(player, amt, 3);
                 if (enh) entities.forEach(a => { if (a instanceof Hero && a.alive && a !== player && a.team === player.team && Math.hypot(a.x - player.x, a.y - player.y) <= 150 + a.radius) xyAddShield(a, amt, 3); });
                 skillEffects.push({ x: player.x, y: player.y, life: 0.5, size: 150, color: 'rgba(250, 204, 21, 0.3)', team: player.team });
-            }, 160);
+            }, 200);
         } else if (skillId === 3) {   // 天崩・五岳歸一
             let u = player.dyUlt;
             if (!u && skillCooldowns[3] > 0) return;
@@ -7211,6 +7237,7 @@ function updateStatusBuffBar() {
     if ((player.thornActiveTimer || 0) > 0) {
         items.push({ name: '反彈傷害', icon: '反甲', timer: player.thornActiveTimer, border: '#fca5a5', color: '#fca5a5' });
     }
+    if (player.heroKey === 'duanyue' && player.dyEnh) items.push({ name: '強化普攻', icon: '強普', timer: 0, border: '#f59e0b', color: '#fbbf24' });
     if (player.heroKey === 'sajia') {
         if ((player.sjEnh || 0) > 0) items.push({ name: '強化普攻', icon: '強普', timer: 0, border: '#8b5cf6', color: '#c4b5fd' });
         if ((player.sjWind || 0) > 0) items.push({ name: `風煞 ${player.sjWind}層`, icon: '風煞', timer: 0, border: '#38bdf8', color: '#7dd3fc' });
