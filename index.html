@@ -836,12 +836,31 @@ function calcBasicAttackDamage(hero, rawBaseAtk, intervalSec) {
     return rawBaseAtk + (freqPerSec * physAtk) * 0.2;
 }
 
+// 按鈕觸發：用「放開手指」(pointerup) 立刻觸發，不再只靠瀏覽器的 click（觸控時 click 常被吃掉，要點很多次）。
+// click 仍保留當備援；兩條路徑 450ms 內只會觸發一次。
 function bindClickElement(el, fn) {
     if (!el) return;
-    el.onclick = (e) => {
-        e.stopPropagation();
-        fn(e);
+    el._tapFn = fn;   // 重複綁定時只換成最新的函式，不會疊加監聽
+    const fire = (e) => {
+        const now = performance.now();
+        if (el._lastFire && now - el._lastFire < 450) return;
+        el._lastFire = now;
+        if (el._tapFn) el._tapFn(e);
     };
+    if (!el._tapBound) {
+        el._tapBound = true;
+        let down = null;
+        el.addEventListener('pointerdown', (e) => { down = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() }; });
+        el.addEventListener('pointerup', (e) => {
+            if (!down || down.id !== e.pointerId) return;
+            const d = down; down = null;
+            if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12 || performance.now() - d.t > 700) return;   // 拖曳／長按不算點擊
+            fire(e);
+        });
+        el.addEventListener('pointercancel', () => { down = null; });
+        el.addEventListener('click', (e) => { e.stopPropagation(); fire(e); });
+    }
+    el.onclick = null;
 }
 
 function bindClick(id, fn) {
