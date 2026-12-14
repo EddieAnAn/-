@@ -447,6 +447,7 @@
                         <button class="shop-cat-btn" data-shop-cat="magic">🟪 魔法</button>
                         <button class="shop-cat-btn" data-shop-cat="defense">⬛️ 防禦</button>
                         <button class="shop-cat-btn" data-shop-cat="movement">🟥 移動</button>
+                        <button class="shop-cat-btn" data-shop-cat="test">⬜️ 測試</button>
                     </div>
                     <div class="shop-main-area">
                         <div class="shop-item-list" id="shop-item-list"></div>
@@ -753,7 +754,15 @@ const ITEM_DB = {
     'fairy_pendant': { id: 'fairy_pendant', name: '仙靈吊墜', category: 'defense', price: 2320, recipe: ['magic_gloves', 'power_belt'], stats: { cdr: 0.10, mDef: 200, maxHp: 1000 }, uniquePassives: [{ key: 'fairy_shield', name: '仙靈', desc: '脫戰時獲得一個可吸收 1300 魔法傷害的護盾（紫色護盾）' }, { key: 'harmony', name: '調和', desc: '獲得 112 點魔法防禦' }], desc: '合成：護手+元力腰帶\n+10% 冷卻縮減、+200 魔法防禦、+1000 最大生命' },
     'frost_robe': { id: 'frost_robe', name: '寒冰戰袍', category: 'defense', price: 1970, recipe: ['silver_bracer', 'greaves_hp', 'short_sword'], stats: { cdr: 0.15, maxHp: 1100, pAtk: 50 }, uniquePassives: [{ key: 'elemental_force_frost', name: '元素之力', desc: '使用完技能後的下一次普攻會對敵方額外造成 20% 物理攻擊加成並緩速該目標 40%，持續 2 秒' }], desc: '合成：銀輝護腕+護脛+短劍\n+15% 冷卻縮減、+1100 生命值、+50 物理攻擊' },
 
-    'bugatti': { id: 'bugatti', name: '布加迪跑車', category: 'movement', price: 300, stats: { moveSpeedPct: 10.0 }, desc: '+1000% 移動速度' },
+    // ---- 測試裝備（10 元）----
+    'bugatti': { id: 'bugatti', name: '布加迪', category: 'test', price: 10, stats: { moveSpeedPct: 1.0 }, desc: '+100% 移動速度' },
+    'test_cdr': { id: 'test_cdr', name: '冷卻縮減', category: 'test', price: 10, stats: { cdr: 0.40 }, desc: '+40% 冷卻縮減' },
+    'test_power': { id: 'test_power', name: '物理魔法', category: 'test', price: 10, stats: { pAtk: 1000, mAtk: 1500 }, desc: '+1000 物理攻擊、+1500 魔法攻擊' },
+    'test_def': { id: 'test_def', name: '防禦壁壘', category: 'test', price: 10, stats: { pDef: 1000, mDef: 1000 }, desc: '+1000 物理防禦、+1000 魔法防禦' },
+    'test_pierce': { id: 'test_pierce', name: '物魔穿透', category: 'test', price: 10, stats: { pPierce: 500, mPierce: 500 }, desc: '+500 物理穿透、+500 魔法穿透' },
+    'test_fort': { id: 'test_fort', name: '堡壘', category: 'test', price: 10, stats: { maxHp: 30000 }, desc: '+30000 最大生命值' },
+    // ---- 賢者領域 ----
+    'sage_domain': { id: 'sage_domain', name: '賢者領域', category: 'magic', price: 2250, recipe: ['ghost_whisper', 'magic_tome'], stats: { mAtk: 190, mPierce: 100, cdr: 0.05, maxHp: 600 }, uniquePassives: [{ key: 'sage_domain', name: '賢者', desc: '每次技能或普攻提升自身 5% 魔法穿透（狀態欄），最多 10 層' }], desc: '合成：鬼魂的呢喃+魔法典\n+190 魔法攻擊、+100 魔法穿透、+5% 冷卻縮減、+600 最大生命值\n唯一被動「賢者」：每次技能或普攻提升自身 5% 魔法穿透（狀態欄），最多 10 層' },
     'boots': { id: 'boots', name: '布鞋', category: 'movement', price: 250, isBoot: true, stats: {}, uniquePassives: [{ key: 'boot_speed', name: '跑速', desc: '移速加 20%' }], desc: '唯一被動：跑速 - 移速加 20%' },
     'magic_boots': { id: 'magic_boots', name: '法術之靴', category: 'movement', price: 750, isBoot: true, recipe: ['magic_book', 'boots'], stats: { mPierce: 90 }, uniquePassives: [{ key: 'boot_speed', name: '跑速', desc: '移速加 20%' }], desc: '合成：魔法書+布鞋\n+90 魔法穿透；唯一被動：跑速' },
     'war_boots': { id: 'war_boots', name: '攻速之靴', category: 'movement', price: 750, isBoot: true, recipe: ['dagger', 'boots'], stats: { atkSpeed: 0.20 }, uniquePassives: [{ key: 'boot_speed', name: '跑速', desc: '移速加 20%' }, { key: 'life_steal', name: '吸取', desc: '獲得 5% 物理吸血' }], desc: '合成：短刀+布鞋\n+20% 攻速；唯一被動：跑速、吸取' },
@@ -774,6 +783,8 @@ Object.values(ITEM_DB).forEach(it => {
     });
     it.desc = lines.join('\n');
 });
+const ITEM_ORDER = ['short_sword', 'dagger', 'knuckle_duster', 'blood_hammer', 'feather', 'chain_hammer', 'stone_hammer', 'thunder_halberd', 'broad_sword', 'blood_blade', 'chaos_bow', 'gladiator_spear', 'shuriken', 'storm_blades', 'soul_blade', 'steel_lance', 'piercing_spear', 'muramasa', 'dragon_bone_sword', 'omni_arms', 'void_blade', 'sun_bow', 'reaper_scythe', 'satan_blade', 'saint_sword', 'hurricane_blades', 'king_of_swords', 'frost_hammer', 'morning_star', 'magic_book', 'magic_bracelet', 'blood_stone', 'magic_tome', 'blood_staff', 'astrolabe', 'sage_bracelet', 'sun_amulet', 'ghost_whisper', 'soul_book', 'devil_smile', 'burst_staff', 'life_staff', 'lich_crown', 'chaos_staff', 'frost_orb', 'curse_blade', 'frost_guard', 'twilight_blade', 'sage_domain', 'sacred_tome', 'cloth_armor', 'magic_gloves', 'life_pendant', 'silver_bracer', 'greaves_hp', 'power_belt', 'aegis_shield', 'druid_armor', 'nirvana_blade', 'longevity_talisman', 'blessing_shield', 'thorn_armor', 'fire_armor', 'rock_shield', 'fairy_pendant', 'frost_robe', 'boots', 'magic_boots', 'war_boots', 'flashy_boots', 'gilded_greaves', 'sonic_boots', 'hermes_select', 'bugatti', 'test_cdr', 'test_power', 'test_def', 'test_pierce', 'test_fort'];   // 商店裡的裝備順序：照裝備文件排列
+ITEM_ORDER.forEach(id => { const it = ITEM_DB[id]; if (it) { delete ITEM_DB[id]; ITEM_DB[id] = it; } });
 const ROLE_BASE_ATK = {
     tank: { pAtk: 10, mAtk: 10 },
     warrior: { pAtk: 40, mAtk: 0 },
@@ -2640,7 +2651,7 @@ class Entity {
                 let flatBreak = (type === 'physical') ? (this.lancePierceStacks * 60) : (this.razMDefDebuffTimer > 0 ? this.razMDefDebuff : 0);
                 let pctBreak = 0;
                 let flatPierce = (type === 'physical') ? ((attBonuses.pPierce || 0) + ((attackerEntity && attackerEntity.heroKey === 'su') ? suPierce(attackerEntity) : 0)) : (attBonuses.mPierce || 0);
-                let pctPierce = ((type === 'physical') ? (attBonuses.pPiercePct || 0) : 0) + ((attackerEntity && attackerEntity.heroKey === 'xuanying' && xyTier(attackerEntity) >= 2) ? 0.3 : 0);
+                let pctPierce = ((type === 'physical') ? (attBonuses.pPiercePct || 0) : 0) + ((type === 'magical' && attBonuses.hasSageDomain) ? (attackerEntity.sageStacks || 0) * 0.05 : 0) + ((attackerEntity && attackerEntity.heroKey === 'xuanying' && xyTier(attackerEntity) >= 2) ? 0.3 : 0);
 
                 if (type === 'physical' && stats.physDmgReduce > 0) {
                     dmg *= (1 - stats.physDmgReduce);
@@ -3288,6 +3299,7 @@ class Hero extends Entity {
                     if (up.key === 'hero_reward') b.hasHeroReward = true;
                     if (up.key === 'frost_convert') b.hasFrostConvert = true;
                     if (up.key === 'twilight') b.hasTwilight = true;
+                    if (up.key === 'sage_domain') b.hasSageDomain = true;
                     if (up.key === 'cripple') b.hasCripple = true;
                     if (up.key === 'aim') b.hasAim = true;
                     if (up.key === 'gale_crit') b.hasGaleCrit = true;
@@ -5151,6 +5163,7 @@ function performAttackAs(player, mode = 'normal') {
             player.sjAtkCnt = (player.sjAtkCnt || 0) + 1;   // 每普攻 3 次得到一發強化普攻
             if (player.sjAtkCnt >= 3) { player.sjAtkCnt = 0; sjAddEnh(player, 1); }
         }
+        if (player.equipBonuses && player.equipBonuses.hasSageDomain) player.sageStacks = Math.min(10, (player.sageStacks || 0) + 1);   // 賢者領域：每次普攻 +1 層
         if (player.heroKey === 'duanyue') dyAddMountain(player, 5);   // 每次普攻 +5 山勢
         if (player.heroKey === 'duanyue' && player.dyEnh) { dyEnhancedAttack(player, nearestTarget); return; }
         if (player.heroKey === 'xuanying' && (player.xyEnhType || 0) > 0) { xyEnhancedAttack(player, nearestTarget); return; }
@@ -5474,6 +5487,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
         if (player.level < requiredLevel) return;
     }
 
+    if (player.equipBonuses && player.equipBonuses.hasSageDomain) player.sageStacks = Math.min(10, (player.sageStacks || 0) + 1);   // 賢者領域：每次技能 +1 層
     let sLv = skillLevels[skillId] || 1;
     let heroKey = player.heroKey;
     let cdrMult = 1 - (player.equipBonuses.cdr || 0);
@@ -7252,6 +7266,7 @@ function updateStatusBuffBar() {
     if (player.heroKey === 'xuanying' && (player.xyEnhType || 0) > 0) {
         items.push({ name: `強化普攻（${player.xyEnhType}技${player.xyEnhBoost ? '·強' : ''}）`, icon: '強普', timer: 0, border: '#f59e0b', color: '#fbbf24' });
     }
+    if (player.equipBonuses.hasSageDomain && (player.sageStacks || 0) > 0) items.push({ name: `賢者 ${player.sageStacks}層`, icon: '賢者', timer: 0, border: '#a855f7', color: '#c084fc' });
     if (player.equipBonuses.hasTwilight && (player.twilightStacks || 0) > 0) {
         items.push({ name: `暮光 ${player.twilightStacks}層`, icon: '暮光', timer: player.twilightTimer || 0, border: '#c084fc', color: '#c084fc' });
     }
