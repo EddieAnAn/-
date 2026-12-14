@@ -1803,6 +1803,11 @@ const HERO_DB = {
         atk: 140, atkGrowth: 18, atkInterval: 0.5, atkRecovery: 0.3, range: 240,
         skillConfig: { 1: { type: 'direction', range: 240, width: 30 }, 2: { type: 'direction', range: 240, width: 30 }, 3: { type: 'range', range: 150 } }
     },
+    'darxi': {
+        name: '達爾西', type: '法師 / 法陣', role: 'mage', baseHp: 5000, hpGrowth: 200,
+        atk: 140, atkGrowth: 6, atkInterval: 0.6, atkRecovery: 0.3, range: 240,
+        skillConfig: { 1: { type: 'range', range: 240 }, 2: { type: 'position', range: 240, circleRadius: 75 }, 3: { type: 'position', range: 240, circleRadius: 75 } }
+    },
     'duanyue': {
         name: '斷岳', type: '坦克 / 山勢', role: 'tank', baseHp: 7200, hpGrowth: 300,
         atk: 160, atkGrowth: 12, atkInterval: 0.8, atkRecovery: 0.35, range: 60,
@@ -2214,7 +2219,7 @@ function confirmStartGame() {
         'florentino': { oocDashReady: true, flowerDashReady: false, s2Stage: 1, s2WindowTimer: 0, s2LockCd: 0, ultTimer: 0 }
     };
     settingsOpen = false; { let sm = document.getElementById('settings-modal'); if (sm) sm.classList.add('hidden'); }
-    coreExplosion = null; sentinels = []; suBullets = []; xyOrbs = []; foxOrbs = []; sjOrbs = []; sjBolts = []; viewZoom = 1; entities = []; skillEffects = []; attackEffects = []; damageTexts = []; projectiles = []; afterimages = []; florentFlowers = [];
+    coreExplosion = null; sentinels = []; suBullets = []; xyOrbs = []; foxOrbs = []; sjOrbs = []; sjBolts = []; dxZones = []; viewZoom = 1; entities = []; skillEffects = []; attackEffects = []; damageTexts = []; projectiles = []; afterimages = []; florentFlowers = [];
 
     MAP_SIZE = (gameMode === '3v3') ? 3800 : 2600;
     aiHeroes = [];
@@ -2446,6 +2451,10 @@ document.querySelectorAll('.skill-btn').forEach(btn => {
             if (skillId === 1) cfg = { type: 'direction', range: 60 };
             else if (skillId === 2) cfg = { type: 'direction', range: 150 };
             else cfg = { type: 'direction', range: 180 };
+        } else if (player.heroKey === 'darxi' && skillId === 3) {
+            cfg = player.dxUlt ? { type: 'range', range: 0 } : { type: 'position', range: 240, circleRadius: 75 };
+        } else if (player.heroKey === 'darxi' && skillId === 2) {
+            cfg = { type: 'position', range: 240, circleRadius: player.dxEnh2 ? 100 : 75 };
         } else if (player.heroKey === 'duanyue' && skillId === 3) {
             let st = player.dyUlt ? player.dyUlt.stage : 1;
             cfg = st === 1 ? { type: 'position', range: 240, circleRadius: 180 } : (st === 2 ? { type: 'direction', range: 300, width: 200 } : { type: 'position', range: 240, circleRadius: 240 });
@@ -2662,6 +2671,7 @@ class Entity {
             if (this.heroKey === 'xuanying') dmg *= (1 - xyReduction(this));
             if (this.heroKey === 'sajia' && (this.sjChain || this.sjFlight)) dmg *= 0.6;   // 大招期間：40% 減傷
             if (this.heroKey === 'duanyue') dmg = dyOnDamaged(this, dmg, attackerEntity);
+            if (this.heroKey === 'darxi') dmg *= (1 - ((this.dxRedT || 0) > 0 ? 0.10 : 0) - ((this.dxRed2T || 0) > 0 ? 0.30 : 0));
 
             let stats = this.getFullStats();
             let attBonuses = (attackerEntity && attackerEntity.equipBonuses) ? attackerEntity.equipBonuses : {};
@@ -3374,6 +3384,7 @@ class Hero extends Entity {
         }
 
         if (this.heroKey === 'duanyue' && (this.dyStacks || 0) > 0) { pDef += this.dyStacks * 10; mDef += this.dyStacks * 10; }
+        if ((this.mDefDownT || 0) > 0) mDef *= 0.9;   // 達爾西一技：破除 10% 魔法防禦
         if (this.heroKey === 'maga') {
             mAtk += (this.magaStacks || 0) * 10;   // 初始 60 魔攻由法師職業初始屬性提供
             if ((this.magaChainStacks || 0) > 0) { pDef += this.magaChainStacks * 10; mDef += this.magaChainStacks * 10; }
@@ -4109,6 +4120,65 @@ function dyWorldTick() {
     });
 }
 
+// ================= 達爾西 =================
+let dxZones = [];
+function dxCds(h) { return h.isPlayer ? skillCooldowns : h.aiCds; }
+function dxLv(h, id) { return (h.isPlayer ? skillLevels[id] : (h.aiLvls ? h.aiLvls[id] : 1)) || 1; }
+function dxEnemiesIn(team, x, y, r) {
+    return entities.filter(e => e.alive && e.team !== team && !(e instanceof Building) && !e.isUntargetable && Math.hypot(e.x - x, e.y - y) <= r + e.radius);
+}
+function dxGain(h, n) {   // 被動：每次技能／普攻擊中敵方單位 +1 能量，滿 10 觸發
+    h.dxEnergy = (h.dxEnergy || 0) + n;
+    if (h.dxEnergy >= 10) {
+        h.dxEnergy -= 10;   // 減少 10 點能量
+        let c = dxCds(h); c[1] = 0; c[2] = 0;   // 刷新 1、2 技能
+        h.dxRedT = 5; h.dxSpeedT = Math.max(h.dxSpeedT || 0, 5);   // 減傷 10%、移速 +20%
+        h.dxEnh1 = true; h.dxEnh2 = true;       // 強化下次的 1、2 技能
+        damageTexts.push({ x: h.x, y: h.y - 60, value: '能量滿！', color: '#c084fc', life: 1.2 });
+        if (h === getHumanPlayer()) updateSkillUI();
+    }
+    h.dxEnergy = Math.min(10, h.dxEnergy);
+}
+function dxFinishUlt(h) {
+    h.dxUlt = null;
+    dxCds(h)[3] = Math.max(8, 25 - (dxLv(h, 3) - 1) * 3) * (1 - (h.equipBonuses.cdr || 0));
+    if (h === getHumanPlayer()) updateSkillUI();
+}
+function dxWorldTick() {
+    const dt = 1 / 60;
+    entities.forEach(e => {
+        if ((e.mDefDownT || 0) > 0) e.mDefDownT -= dt;
+        if (!(e instanceof Hero) || e.heroKey !== 'darxi') return;
+        ['dxRedT', 'dxRed2T', 'dxSpeedT'].forEach(k => { if ((e[k] || 0) > 0) e[k] -= dt; });
+        if (!e.alive) { e.dxUlt = null; e.dxMarks = null; e.dxMarkT = 0; return; }
+        if (e.dxMarks && e.dxMarkT > 0) {
+            e.dxMarkT -= dt;
+            if (e.dxMarkT <= 0) {   // 2 秒後：把被標記的敵人拉回被標記的位置
+                e.dxMarks.forEach(m => {
+                    if (m.e && m.e.alive) { let f = 15; m.e._push = { dx: (m.x - m.e.x) / f, dy: (m.y - m.e.y) / f, f: f }; }
+                });
+                e.dxMarks = null;
+            }
+        }
+        if (e.dxUlt) { e.dxUlt.t -= dt; if (e.dxUlt.t <= 0) dxFinishUlt(e); }
+    });
+    for (let i = dxZones.length - 1; i >= 0; i--) {
+        let z = dxZones[i];
+        z.t -= dt;
+        if (z.t > 0) continue;
+        let hit = false;
+        skillEffects.push({ x: z.x, y: z.y, life: 0.4, size: z.r, color: 'rgba(168, 85, 247, 0.5)', team: z.team });
+        dxEnemiesIn(z.team, z.x, z.y, z.r).forEach(e => {
+            let d = calcRandomDmg(z.dmg);
+            e.takeDamage(d, z.team, 'magical', z.owner);
+            damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#c084fc', life: 0.9 });
+            hit = true;
+        });
+        if (hit && z.owner && z.owner.alive) dxGain(z.owner, 1);   // 技能命中多個單位只 +1
+        dxZones.splice(i, 1);
+    }
+}
+
 function magaSkillUsed(h) {   // 被動：每次使用完技能疊一隻蝙蝠（最多 8 層）
     if ((h.magaStacks || 0) <= 0) { h.magaIdle = 0; h.magaDecay = 0; }
     h.magaStacks = Math.min(8, (h.magaStacks || 0) + 1);
@@ -4619,6 +4689,7 @@ Hero.prototype.update = function() {
     if (this.heroKey === 'biluoer' && this.biluoerBeast) speedMult *= 1.5;
     if (this.heroKey === 'maga' && this.magaS3 && this.magaS3.state === 'ghost') speedMult += 0.30;
     if ((this.healSpeedT || 0) > 0) speedMult += 0.30;   // 治癒：加速 30%
+    if ((this.dxSpeedT || 0) > 0) speedMult += 0.20;     // 達爾西：加速 20%
     if (this.heroKey === 'sajia' && this.sjFlight) speedMult += 0.20;   // 起飛：加速 20%
     if (this.heroKey === 'su') { if (this.suStealth) speedMult += 0.20; if ((this.suS3Timer || 0) > 0) speedMult += 0.40; }
     if (this.heroKey === 'slimz') {
@@ -4803,6 +4874,7 @@ function getAttackRangeOf(player) {
     let attackRange = player.range;
     if (player.heroKey === 'xuanying' && (player.xyEnhType || 0) > 0) attackRange = 240;
     if (player.heroKey === 'duanyue' && player.dyEnh) attackRange = 240;   // 強化普攻為長距離
+    if (player.heroKey === 'darxi' && player.dxEnhAtk) attackRange = 280;   // 強化普攻距離 +40
     if (player.heroKey === 'sajia' && (player.sjEnh || 0) > 0) attackRange = 260;   // 強化普攻射程 +20   // 強化普攻為長距離
     if (player.heroKey === 'liliana') {
         attackRange = player.lilianaForm === 'human' ? 240 : 60;
@@ -4826,6 +4898,7 @@ function getAttackRangeOf(player) {
 
 function getHeroPassiveBarInfo(h) {
     if (!(h instanceof Hero)) return null;
+    if (h.heroKey === 'darxi') return { ratio: (h.dxEnergy || 0) / 10, segments: 10, color: '#a855f7', label: `能量 ${h.dxEnergy || 0}/10` };
     if (h.heroKey === 'duanyue') return { ratio: (h.dyMountain || 0) / 100, segments: 5, color: (h.dyMountain || 0) >= 100 ? '#fde047' : '#d97706', label: `山勢 ${Math.floor(h.dyMountain || 0)}/100` };
     if (h.heroKey === 'sajia') return { ratio: (h.sjEnh || 0) > 0 ? 1 : (h.sjAtkCnt || 0) / 3, segments: 3, color: (h.sjEnh || 0) > 0 ? '#a78bfa' : '#38bdf8', label: (h.sjEnh || 0) > 0 ? '強化普攻就緒' : `普攻 ${h.sjAtkCnt || 0}/3` };
     if (h.heroKey === 'xuanying') return { ratio: (h.xyEnergy || 0) / 300, segments: 3, color: '#f59e0b', label: `能量 ${Math.floor(h.xyEnergy || 0)}/300` };
@@ -5183,6 +5256,17 @@ function performAttackAs(player, mode = 'normal') {
             if (player.sjAtkCnt >= 3) { player.sjAtkCnt = 0; sjAddEnh(player, 1); }
         }
         if (player.equipBonuses && player.equipBonuses.hasSageDomain) player.sageStacks = Math.min(10, (player.sageStacks || 0) + 1);   // 賢者領域：每次普攻 +1 層
+        if (player.heroKey === 'darxi') {
+            dxGain(player, 1);   // 普攻擊中敵人 +1 能量
+            if (player.dxEnhAtk) {   // 一技給的強化普攻：額外 150% 魔攻的魔法傷害，並減速 10% 1 秒
+                player.dxEnhAtk = false;
+                let ex = calcRandomDmg(player.getFullStats().mAtk * 1.5);
+                nearestTarget.takeDamage(ex, player.team, 'magical', player);
+                damageTexts.push({ x: nearestTarget.x + 12, y: nearestTarget.y - 60, value: `${Math.floor(ex)}`, color: '#c084fc', life: 0.9 });
+                let tgt = nearestTarget; tgt.isSlowed = true; tgt.slowFactor = 0.9;
+                setTimeout(() => { if (tgt) tgt.isSlowed = false; }, 1000);
+            }
+        }
         if (player.heroKey === 'duanyue') dyAddMountain(player, 5);   // 每次普攻 +5 山勢
         if (player.heroKey === 'duanyue' && player.dyEnh) { dyEnhancedAttack(player, nearestTarget); return; }
         if (player.heroKey === 'xuanying' && (player.xyEnhType || 0) > 0) { xyEnhancedAttack(player, nearestTarget); return; }
@@ -5516,6 +5600,58 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
 
     if (player.equipBonuses.hasElementalForce && (player.equipBonuses.elementalCd || 0) <= 0) {
         player.elementalReady = true;
+    }
+
+    if (heroKey === 'darxi') {
+        const mAtkD = player.getFullStats().mAtk;
+        if (skillId === 1) {
+            let enh = !!player.dxEnh1; player.dxEnh1 = false;
+            skillCooldowns[1] = Math.max(1.5, 6 - (sLv - 1) * 0.3) * cdrMult;
+            let hits = dxEnemiesIn(player.team, player.x, player.y, 240);
+            hits.forEach(e => { e.mDefDownT = 1; });   // 破除 10% 魔法防禦 1 秒
+            skillEffects.push({ x: player.x, y: player.y, life: 0.4, size: 240, color: 'rgba(168, 85, 247, 0.3)', team: player.team });
+            if (hits.length) dxGain(player, 1);
+            player.dxSpeedT = Math.max(player.dxSpeedT || 0, 2);   // 加速自身 20%
+            player.dxEnhAtk = true;                                 // 獲得一發強化普攻（距離 +40）
+            if (enh) { player.setCC('霸體', 3); player.dxRed2T = 2; }   // 強化：霸體 3 秒、額外減傷 30% 2 秒
+        } else if (skillId === 2) {
+            let enh = !!player.dxEnh2; player.dxEnh2 = false;
+            skillCooldowns[2] = Math.max(1, 5 - (sLv - 1) * 0.1) * cdrMult;
+            let d2 = Math.min(typeof customDist === 'number' ? customDist : 240, 240);
+            dxZones.push({ x: player.x + dirX * d2, y: player.y + dirY * d2, r: enh ? 100 : 75, t: 1, owner: player, team: player.team,
+                dmg: (800 + (sLv - 1) * 100 + mAtkD * 1.2) * (enh ? 1.2 : 1) });   // 1 秒後在法陣內造成傷害
+        } else if (skillId === 3) {
+            let u = player.dxUlt;
+            if (u) {   // 5 秒內再次使用：位移到法陣中心並造成傷害
+                player.dxUlt = null;
+                player.startDash(u.x, u.y, 70);
+                setTimeout(() => {
+                    if (!isRunning || !player.alive) return;
+                    let n = 0;
+                    skillEffects.push({ x: u.x, y: u.y, life: 0.4, size: 75, color: 'rgba(168, 85, 247, 0.5)', team: player.team });
+                    dxEnemiesIn(player.team, u.x, u.y, 75).forEach(e => {
+                        let d = calcRandomDmg(600 + (sLv - 1) * 120 + mAtkD * 1.5);
+                        e.takeDamage(d, player.team, 'magical', player);
+                        damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#c084fc', life: 0.9 });
+                        n++;
+                    });
+                    if (n > 0) dxGain(player, 1);
+                    dxFinishUlt(player);
+                }, 180);
+            } else {
+                if (skillCooldowns[3] > 0) return;
+                let d3 = Math.min(typeof customDist === 'number' ? customDist : 240, 240);
+                let px = player.x + dirX * d3, py = player.y + dirY * d3;
+                skillCooldowns[2] = 0;   // 刷新二技能
+                player.dxMarks = dxEnemiesIn(player.team, px, py, 75).map(e => ({ e: e, x: e.x, y: e.y }));   // 標記範圍內所有敵人
+                player.dxMarkT = 2; player.dxMarkC = { x: px, y: py, r: 75 };
+                player.dxUlt = { t: 5, x: px, y: py };
+                skillCooldowns[3] = 0;   // 5 秒內可再次使用（連段結束後才進冷卻）
+                if (player.dxMarks.length) dxGain(player, 1);
+            }
+        }
+        updateSkillUI();
+        return;
     }
 
     if (heroKey === 'duanyue') {
@@ -7276,6 +7412,11 @@ function updateStatusBuffBar() {
     if ((player.thornActiveTimer || 0) > 0) {
         items.push({ name: '反彈傷害', icon: '反甲', timer: player.thornActiveTimer, border: '#fca5a5', color: '#fca5a5' });
     }
+    if (player.heroKey === 'darxi') {
+        if (player.dxEnhAtk) items.push({ name: '強化普攻', icon: '強普', timer: 0, border: '#a855f7', color: '#c084fc' });
+        if ((player.dxRedT || 0) > 0) items.push({ name: '能量爆發', icon: '爆發', timer: Math.max(0, player.dxRedT), border: '#c084fc', color: '#e9d5ff' });
+        if (player.dxUlt) items.push({ name: '大招·可位移', icon: '位移', timer: Math.max(0, player.dxUlt.t), border: '#a855f7', color: '#c084fc' });
+    }
     if (player.heroKey === 'duanyue' && player.dyEnh) items.push({ name: '強化普攻', icon: '強普', timer: 0, border: '#f59e0b', color: '#fbbf24' });
     if (player.heroKey === 'duanyue' && (player.dyStacks || 0) > 0) items.push({ name: `強技 ${player.dyStacks}層`, icon: '強技', timer: 0, border: '#d97706', color: '#fbbf24' });
     if (player.heroKey === 'sajia') {
@@ -7408,6 +7549,10 @@ function updateSkillUI() {
             skillTitle = (player.xiaoqingS3Stage2Cd > 0) ? `二段${player.xiaoqingS3Stage2Cd.toFixed(1)}s` : '二段斬';
         } else if (player.heroKey === 'florentino' && i === 2 && player.florentinoS2Stage > 1) {
             skillTitle = (player.florentinoS2LockCd > 0) ? `鎖${player.florentinoS2LockCd.toFixed(1)}s` : `${player.florentinoS2Stage}段刺`;
+        }
+        if (player.heroKey === 'darxi') {
+            if ((i === 1 && player.dxEnh1) || (i === 2 && player.dxEnh2)) skillTitle += '（強）';
+            if (i === 3 && player.dxUlt) skillTitle = '位移';
         }
         if (lblEl) lblEl.innerText = `Lv.${lv} ${skillTitle}`;
 
@@ -7812,6 +7957,7 @@ function gameLoop() {
     suWorldTick();
     challengerWorldTick();
     dyWorldTick();
+    dxWorldTick();
     xyFoxOrbTick();
     sjWorldTick();
     if (player && player.heroKey === 'su' && (++suUiFrame % 6 === 0)) updateSkillUI();
@@ -8010,6 +8156,35 @@ function gameLoop() {
         ctx.fillStyle = '#fef9c3'; ctx.shadowColor = '#facc15'; ctx.shadowBlur = 14;
         ctx.beginPath(); ctx.arc(b.x, b.y, 12, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
+    });
+    dxZones.forEach(z => {   // 達爾西：二技能法陣（1 秒後爆發）
+        ctx.save();
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.16)'; ctx.strokeStyle = 'rgba(192, 132, 252, 0.9)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(z.x, z.y, z.r * Math.max(0, 1 - z.t), 0, Math.PI * 2); ctx.fillStyle = 'rgba(192, 132, 252, 0.28)'; ctx.fill();
+        ctx.restore();
+    });
+    entities.forEach(h => {   // 達爾西：三技能標記範圍、倒數進度圈、被標記敵人的連線
+        if (!(h instanceof Hero) || !h.alive || h.heroKey !== 'darxi') return;
+        if (h.dxMarks && h.dxMarkC && (h.dxMarkT || 0) > 0) {
+            let c = h.dxMarkC;
+            ctx.save();
+            ctx.fillStyle = 'rgba(168, 85, 247, 0.14)'; ctx.strokeStyle = 'rgba(192, 132, 252, 0.85)'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 5;   // 周圍的進度條（2 秒）
+            ctx.beginPath(); ctx.arc(c.x, c.y, c.r + 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - h.dxMarkT / 2)); ctx.stroke();
+            h.dxMarks.forEach(m => {
+                if (!m.e || !m.e.alive) return;
+                ctx.strokeStyle = 'rgba(216, 180, 254, 0.9)'; ctx.lineWidth = 3; ctx.setLineDash([8, 5]);
+                ctx.beginPath(); ctx.moveTo(m.e.x, m.e.y); ctx.lineTo(m.x, m.y); ctx.stroke(); ctx.setLineDash([]);
+                ctx.fillStyle = '#e9d5ff'; ctx.beginPath(); ctx.arc(m.x, m.y, 7, 0, Math.PI * 2); ctx.fill();
+            });
+            ctx.restore();
+        }
+        if (h.dxUlt) {   // 可再次位移的法陣中心
+            ctx.save(); ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)'; ctx.lineWidth = 3; ctx.setLineDash([6, 5]);
+            ctx.beginPath(); ctx.arc(h.dxUlt.x, h.dxUlt.y, 24, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+        }
     });
     entities.forEach(h => {   // 斷岳：防禦架勢（前方黃線）
         if (!(h instanceof Hero) || !h.alive || h.heroKey !== 'duanyue' || !h.dyGuard) return;
