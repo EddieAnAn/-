@@ -762,7 +762,7 @@ const ITEM_DB = {
     'test_pierce': { id: 'test_pierce', name: '物魔穿透', category: 'test', price: 10, stats: { pPierce: 500, mPierce: 500 }, desc: '+500 物理穿透、+500 魔法穿透' },
     'test_fort': { id: 'test_fort', name: '堡壘', category: 'test', price: 10, stats: { maxHp: 30000 }, desc: '+30000 最大生命值' },
     // ---- 賢者領域 ----
-    'sage_domain': { id: 'sage_domain', name: '賢者領域', category: 'magic', price: 2250, recipe: ['ghost_whisper', 'magic_tome'], stats: { mAtk: 190, mPierce: 100, cdr: 0.05, maxHp: 600 }, uniquePassives: [{ key: 'sage_domain', name: '賢者', desc: '每次技能或普攻提升自身 5% 魔法穿透（狀態欄），最多 10 層' }], desc: '合成：鬼魂的呢喃+魔法典\n+190 魔法攻擊、+100 魔法穿透、+5% 冷卻縮減、+600 最大生命值\n唯一被動「賢者」：每次技能或普攻提升自身 5% 魔法穿透（狀態欄），最多 10 層' },
+    'sage_domain': { id: 'sage_domain', name: '賢者領域', category: 'magic', price: 2250, recipe: ['ghost_whisper', 'magic_tome'], stats: { mAtk: 190, mPierce: 100, cdr: 0.05, maxHp: 600 }, uniquePassives: [{ key: 'sage_domain', name: '賢者', desc: '每次技能或普攻提升自身 5% 魔法穿透（狀態欄），最多 10 層' }], desc: '合成：鬼魂的呢喃+魔法典\n+190 魔法攻擊、+100 魔法穿透、+5% 冷卻縮減、+600 最大生命值' },
     'boots': { id: 'boots', name: '布鞋', category: 'movement', price: 250, isBoot: true, stats: {}, uniquePassives: [{ key: 'boot_speed', name: '跑速', desc: '移速加 20%' }], desc: '唯一被動：跑速 - 移速加 20%' },
     'magic_boots': { id: 'magic_boots', name: '法術之靴', category: 'movement', price: 750, isBoot: true, recipe: ['magic_book', 'boots'], stats: { mPierce: 90 }, uniquePassives: [{ key: 'boot_speed', name: '跑速', desc: '移速加 20%' }], desc: '合成：魔法書+布鞋\n+90 魔法穿透；唯一被動：跑速' },
     'war_boots': { id: 'war_boots', name: '攻速之靴', category: 'movement', price: 750, isBoot: true, recipe: ['dagger', 'boots'], stats: { atkSpeed: 0.20 }, uniquePassives: [{ key: 'boot_speed', name: '跑速', desc: '移速加 20%' }, { key: 'life_steal', name: '吸取', desc: '獲得 5% 物理吸血' }], desc: '合成：短刀+布鞋\n+20% 攻速；唯一被動：跑速、吸取' },
@@ -1700,7 +1700,7 @@ resizeCanvas();
 const HERO_DB = {
     'valhein': { 
         name: '凡恩', type: '射手 / 遠距輸出', role: 'shooter', baseHp: 5200, hpGrowth: 200, 
-        atk: 200, atkGrowth: 15, atkInterval: 0.6, atkRecovery: 0.3, range: 240,
+        atk: 120, atkGrowth: 15, atkInterval: 0.6, atkRecovery: 0.3, range: 240,
         skillConfig: { 1: { type: 'pointing', range: 240, circleRadius: 65 }, 2: { type: 'pointing', range: 240, circleRadius: 65 }, 3: { type: 'direction', range: 240 } }
     },
     'nakroth': { 
@@ -1755,12 +1755,12 @@ const HERO_DB = {
     },
     'lindis': { 
         name: '蘭鐸', type: '射手 / 靈動刺客', role: 'shooter', baseHp: 5200, hpGrowth: 200, 
-        atk: 600, atkGrowth: 5, atkInterval: 0.3, atkRecovery: 0.15, range: 240,
+        atk: 20, atkGrowth: 5, atkInterval: 0.3, atkRecovery: 0.15, range: 240,
         skillConfig: { 1: { type: 'direction', range: 60 }, 2: { type: 'range', range: 240 }, 3: { type: 'direction', range: 150 } }
     },
     'slimz': {
         name: '史蘭茲', type: '射手 / 長矛兔王', role: 'shooter', baseHp: 5100, hpGrowth: 190,
-        atk: 5, atkGrowth: 8, atkInterval: 0.4, atkRecovery: 0.1, range: 240,
+        atk: 8, atkGrowth: 10, atkInterval: 0.4, atkRecovery: 0.1, range: 240,
         skillConfig: { 1: { type: 'direction', range: 480 }, 2: { type: 'position', range: 240, circleRadius: 70 }, 3: { type: 'range', range: 0 } }
     },
     'xiaoqing': {
@@ -1795,7 +1795,7 @@ const HERO_DB = {
     },
     'su': {
         name: '蘇', type: '射手 / 狙擊哨鷹', role: 'shooter', baseHp: 5200, hpGrowth: 200,
-        atk: 600, atkGrowth: 20, atkInterval: 0.6, atkRecovery: 0.2, range: 240,
+        atk: 500, atkGrowth: 20, atkInterval: 0.8, atkRecovery: 0.2, range: 240,
         skillConfig: { 1: { type: 'range', range: 0 }, 2: { type: 'direction', range: 600, width: 100, charge: true }, 3: { type: 'direction', range: 240 } }
     },
     'sajia': {
@@ -2415,7 +2415,7 @@ document.querySelectorAll('.skill-btn').forEach(btn => {
             } else if (skillCooldowns[2] > 0) {
                 return;
             }
-        } else if (skillCooldowns[skillId] > 0) {
+        } else if (skillCooldowns[skillId] > 0 && !dxEnhReady(player, skillId)) {
             return;
         } else if (player.heroKey === 'su' && skillId <= 2 && (!player.suCharges || player.suCharges[skillId] <= 0)) {
             return;
@@ -2641,7 +2641,7 @@ class Entity {
         if (attackerEntity instanceof Hero && attackerEntity !== this && type === 'physical' && !suppressCrit && !isExtraHit && attackerEntity.equipBonuses && attackerEntity.heroKey !== 'su') {
             let cr = attackerEntity.equipBonuses.critRate || 0;
             if (cr > 0 && Math.random() < cr) {
-                dmg *= (2 + (attackerEntity.equipBonuses.critDmgBonus || 0));
+                dmg *= (1.5 + (attackerEntity.equipBonuses.critDmgBonus || 0));   // 爆擊傷害 ×1.5（聖劍 +40% => ×1.9）
                 critHit = true;
                 if (attackerEntity.equipBonuses.hasGaleCrit) attackerEntity.galeTimer = 2.0;
             }
@@ -2671,7 +2671,7 @@ class Entity {
             if (this.heroKey === 'xuanying') dmg *= (1 - xyReduction(this));
             if (this.heroKey === 'sajia' && (this.sjChain || this.sjFlight)) dmg *= 0.6;   // 大招期間：40% 減傷
             if (this.heroKey === 'duanyue') dmg = dyOnDamaged(this, dmg, attackerEntity);
-            if (this.heroKey === 'darxi') dmg *= (1 - ((this.dxRedT || 0) > 0 ? 0.10 : 0) - ((this.dxRed2T || 0) > 0 ? 0.30 : 0));
+            if (this.heroKey === 'darxi') dmg *= (1 - ((this.dxEnh1 || this.dxEnh2) ? 0.10 : 0) - ((this.dxRed2T || 0) > 0 ? 0.30 : 0));
 
             let stats = this.getFullStats();
             let attBonuses = (attackerEntity && attackerEntity.equipBonuses) ? attackerEntity.equipBonuses : {};
@@ -3385,6 +3385,7 @@ class Hero extends Entity {
 
         if (this.heroKey === 'duanyue' && (this.dyStacks || 0) > 0) { pDef += this.dyStacks * 10; mDef += this.dyStacks * 10; }
         if ((this.mDefDownT || 0) > 0) mDef *= 0.9;   // 達爾西一技：破除 10% 魔法防禦
+        if (this.heroKey === 'liliana' && (this.lilMAtkUntil || 0) > performance.now()) mAtk += 80;
         if (this.heroKey === 'maga') {
             mAtk += (this.magaStacks || 0) * 10;   // 初始 60 魔攻由法師職業初始屬性提供
             if ((this.magaChainStacks || 0) > 0) { pDef += this.magaChainStacks * 10; mDef += this.magaChainStacks * 10; }
@@ -3433,6 +3434,8 @@ class Hero extends Entity {
         this.tarraHealTimer = 240;
     }
     
+    get isSuperArmor() { return !!this._saManual || (this._saUntil || 0) > performance.now(); }   // 手動旗標 或 setCC('霸體') 的計時
+    set isSuperArmor(v) { this._saManual = !!v; }
     get isSlowed() { return !!this._isSlowed; }
     set isSlowed(v) { if (v && (this.isSuperArmor || this.isUntargetable)) return; this._isSlowed = v; if (v) this.setCC('緩速', 2.0); else this.clearCC('緩速'); }
     get isSilenced() { return !!this._isSilenced; }
@@ -3441,6 +3444,7 @@ class Hero extends Entity {
     setCC(name, sec) {
         if (!this.cc) this.cc = {};
         this.cc[name] = { t: sec, max: sec };
+        if (name === '霸體') { this._saUntil = Math.max(this._saUntil || 0, performance.now() + sec * 1000); this.isSlowed = false; }   // 取得霸體：真正免疫控制，並解除減速
     }
     clearCC(name) {
         if (this.cc) delete this.cc[name];
@@ -3770,7 +3774,7 @@ function xyEnhancedAttack(h, target) {
                 if (h.isPlayer && (joystickDir.x !== 0 || joystickDir.y !== 0)) { dx = joystickDir.x; dy = joystickDir.y; }
                 else { dx = h.x - target.x; dy = h.y - target.y; }
                 let l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
-                let c2 = clampPosition(h.x + dx * 240, h.y + dy * 240, h.radius);
+                let c2 = clampPosition(h.x + dx * 150, h.y + dy * 150, h.radius);
                 h.startDash(c2.x, c2.y, 50, 0.2);
                 xyGain(h, 60);
             }, 300);
@@ -3815,7 +3819,7 @@ function xyFoxOrbTick() {
         o.x += Math.cos(ang) * o.speed; o.y += Math.sin(ang) * o.speed;
         if (Math.hypot(t.x - o.x, t.y - o.y) <= t.radius + 12) {
             let lostHp = Math.max(0, t.maxHp - t.hp);
-            let total = calcRandomDmg(o.dmg + lostHp * 0.10);
+            let total = calcRandomDmg(o.dmg + lostHp * 0.06);
             t.takeDamage(total, o.owner.team, 'magical', o.owner);
             applyEquipmentSkillHitBonus(o.owner, t);
             damageTexts.push({ x: t.x, y: t.y - 48, value: `${Math.floor(total)}`, color: '#f0abfc', life: 1.0 });
@@ -3866,12 +3870,14 @@ function sjDash(h) {   // 三技的一段位移（150）
         }
     });
     if (hitEnemy) sjAddStacks(h, 4);   // 位移時碰撞到敵人：+4 層風煞
+    let touchedOwn = false;
     sjOrbs.forEach(o => {   // 碰到自己飛行中的 1、2 技能
         if (o.team !== h.team) return;
         let px = o.x - ox, py = o.y - oy;
         let t = Math.max(0, Math.min(150, px * dx + py * dy));
-        if (Math.hypot(px - dx * t, py - dy * t) <= 60) collided = true;
+        if (Math.hypot(px - dx * t, py - dy * t) <= 60) { collided = true; touchedOwn = true; }
     });
+    if (touchedOwn) sjAddStacks(h, 4);   // 位移時觸碰到自身技能：+4 層風煞
     let ch = h.sjChain || (h.sjChain = { count: 0, enh: 0, t: 3, pause: 0 });
     ch.count++;
     // 繼續位移的條件：第 1、2 次要撞到敵人或自身技能；第 3 次要撞到且大招期間用過至少 1 次強普；第 4 次要撞到且至少用過 2 次強普；第 5 次之後直接起飛
@@ -4003,7 +4009,7 @@ function sjWorldTick() {
                 if (Math.hypot(t.x - b.x, t.y - b.y) <= t.radius + 10) {
                     let cnt = (b.owner.sjHits && b.owner.sjHits.get(t)) || 0;
                     if (b.owner.sjHits) b.owner.sjHits.set(t, cnt + 1);
-                    let d = calcRandomDmg((800 + b.mAtk * 1.0) * Math.max(0, 1 - 0.1 * cnt));   // 重複命中每次 -10% 傷害
+                    let d = calcRandomDmg((700 + b.mAtk * 0.8) * Math.max(0, 1 - 0.1 * cnt));   // 重複命中每次 -10% 傷害
                     t.takeDamage(d, b.team, 'magical', b.owner);
                     damageTexts.push({ x: t.x, y: t.y - 40, value: `${Math.floor(d)}`, color: '#c084fc', life: 0.8 });
                     dead = true;
@@ -4025,6 +4031,7 @@ function dyAddMountain(h, n) { h.dyMountain = Math.min(100, (h.dyMountain || 0) 
 function dyPush(e, dx, dy, dist, sec) {   // 擊退：在 sec 秒內往 (dx,dy) 推 dist
     let l = Math.hypot(dx, dy) || 1;
     let frames = Math.max(1, Math.round(sec * 60));
+    if (e.isSuperArmor) return;   // 霸體：不會被擊退
     e._push = { dx: dx / l * dist / frames, dy: dy / l * dist / frames, f: frames };
     if (e.applyStun) e.applyStun(sec, '擊退');
 }
@@ -4066,7 +4073,7 @@ function dyCounter(h, target, g) {   // 格擋成功後的反擊：衝向攻擊�
         setTimeout(() => {
             if (!isRunning || !target.alive) return;
             let tx = shieldX - target.x, ty = shieldY - target.y, frames = 18;
-            target._push = { dx: tx / frames, dy: ty / frames, f: frames };
+            if (!target.isSuperArmor) target._push = { dx: tx / frames, dy: ty / frames, f: frames };
         }, 120);
     }
     setTimeout(() => { if (isRunning && h.alive) h.startDash(ox, oy, 45, 0.25); }, 300);   // 斷岳翻回原本的位置
@@ -4084,7 +4091,7 @@ function dyEnhancedAttack(h, target) {   // 強化普攻（長距離）：位移
             if (e.alive && e.team !== h.team && !(e instanceof Building) && !e.isUntargetable && Math.hypot(e.x - h.x, e.y - h.y) <= 150 + e.radius) {
                 let d = calcRandomDmg(h.getEffectiveAtk());
                 e.takeDamage(d, h.team, 'physical', h);
-                let t = h.maxHp * 0.05;
+                let t = h.maxHp * 0.03;
                 e.takeDamage(t, h.team, 'true', h);
                 damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#fbbf24', life: 0.8 });
                 damageTexts.push({ x: e.x + 14, y: e.y - 62, value: `${Math.floor(t)}`, color: '#ffffff', life: 0.9 });
@@ -4132,12 +4139,15 @@ function dxGain(h, n) {   // 被動：每次技能／普攻擊中敵方單位 +1
     if (h.dxEnergy >= 10) {
         h.dxEnergy -= 10;   // 減少 10 點能量
         let c = dxCds(h); c[1] = 0; c[2] = 0;   // 刷新 1、2 技能
-        h.dxRedT = 5; h.dxSpeedT = Math.max(h.dxSpeedT || 0, 5);   // 減傷 10%、移速 +20%
-        h.dxEnh1 = true; h.dxEnh2 = true;       // 強化下次的 1、2 技能
+        h.dxEnhCd = { 1: 0, 2: 0 };             // 強化技能的冷卻也一併刷新
+        h.dxEnh1 = true; h.dxEnh2 = true;       // 強化 1、2 技能（常駐，直到放出該技能；期間常駐 10% 減傷、20% 移速）
         damageTexts.push({ x: h.x, y: h.y - 60, value: '能量滿！', color: '#c084fc', life: 1.2 });
         if (h === getHumanPlayer()) updateSkillUI();
     }
     h.dxEnergy = Math.min(10, h.dxEnergy);
+}
+function dxEnhReady(h, id) {   // 強化版技能可用（強化旗標在、強化版冷卻已好）
+    return h.heroKey === 'darxi' && ((id === 1 && h.dxEnh1) || (id === 2 && h.dxEnh2)) && ((h.dxEnhCd && h.dxEnhCd[id]) || 0) <= 0;
 }
 function dxFinishUlt(h) {
     h.dxUlt = null;
@@ -4149,13 +4159,17 @@ function dxWorldTick() {
     entities.forEach(e => {
         if ((e.mDefDownT || 0) > 0) e.mDefDownT -= dt;
         if (!(e instanceof Hero) || e.heroKey !== 'darxi') return;
-        ['dxRedT', 'dxRed2T', 'dxSpeedT'].forEach(k => { if ((e[k] || 0) > 0) e[k] -= dt; });
+        ['dxRed2T', 'dxSpeedT'].forEach(k => { if ((e[k] || 0) > 0) e[k] -= dt; });
+        if (e.dxEnhCd) [1, 2].forEach(k => { if ((e.dxEnhCd[k] || 0) > 0) e.dxEnhCd[k] -= dt; });   // 強化技能自己的冷卻
         if (!e.alive) { e.dxUlt = null; e.dxMarks = null; e.dxMarkT = 0; return; }
         if (e.dxMarks && e.dxMarkT > 0) {
             e.dxMarkT -= dt;
             if (e.dxMarkT <= 0) {   // 2 秒後：把被標記的敵人拉回被標記的位置
-                e.dxMarks.forEach(m => {
-                    if (m.e && m.e.alive) { let f = 15; m.e._push = { dx: (m.x - m.e.x) / f, dy: (m.y - m.e.y) / f, f: f }; }
+                e.dxMarks.forEach(m => {   // 瞬間拉回被標記的位置，並暈眩 1.2 秒（霸體免疫）
+                    if (m.e && m.e.alive && !m.e.isSuperArmor) {
+                        let c = clampPosition(m.x, m.y, m.e.radius); m.e.x = c.x; m.e.y = c.y;
+                        if (m.e.applyStun) m.e.applyStun(1.2, '暈眩');
+                    }
                 });
                 e.dxMarks = null;
             }
@@ -4173,8 +4187,8 @@ function dxWorldTick() {
             e.takeDamage(d, z.team, 'magical', z.owner);
             damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#c084fc', life: 0.9 });
             hit = true;
+            if (z.owner && z.owner.alive) dxGain(z.owner, 1);   // 二技能：每擊中一個敵方單位 +1 能量
         });
-        if (hit && z.owner && z.owner.alive) dxGain(z.owner, 1);   // 技能命中多個單位只 +1
         dxZones.splice(i, 1);
     }
 }
@@ -4226,7 +4240,7 @@ function magaTick(h) {
             });
             if (tgt) {
                 h.magaBatTimer = 0;
-                let d = 10 + h.getFullStats().mAtk * 0.10;
+                let d = 10 + h.getFullStats().mAtk * 0.08;
                 tgt.takeDamage(d, h.team, 'magical', h);
                 damageTexts.push({ x: tgt.x, y: tgt.y - 30, value: `${Math.floor(d)}`, color: '#c084fc', life: 0.6 });
                 attackEffects.push({ x: tgt.x, y: tgt.y, life: 0.2, radius: 14, color: '#a855f7' });
@@ -4689,7 +4703,8 @@ Hero.prototype.update = function() {
     if (this.heroKey === 'biluoer' && this.biluoerBeast) speedMult *= 1.5;
     if (this.heroKey === 'maga' && this.magaS3 && this.magaS3.state === 'ghost') speedMult += 0.30;
     if ((this.healSpeedT || 0) > 0) speedMult += 0.30;   // 治癒：加速 30%
-    if ((this.dxSpeedT || 0) > 0) speedMult += 0.20;     // 達爾西：加速 20%
+    if ((this.dxSpeedT || 0) > 0) speedMult += 0.20;     // 達爾西一技：加速 20%
+    if (this.heroKey === 'darxi' && (this.dxEnh1 || this.dxEnh2)) speedMult += 0.20;   // 強化狀態常駐：移速 +20%
     if (this.heroKey === 'sajia' && this.sjFlight) speedMult += 0.20;   // 起飛：加速 20%
     if (this.heroKey === 'su') { if (this.suStealth) speedMult += 0.20; if ((this.suS3Timer || 0) > 0) speedMult += 0.40; }
     if (this.heroKey === 'slimz') {
@@ -4898,7 +4913,7 @@ function getAttackRangeOf(player) {
 
 function getHeroPassiveBarInfo(h) {
     if (!(h instanceof Hero)) return null;
-    if (h.heroKey === 'darxi') return { ratio: (h.dxEnergy || 0) / 10, segments: 10, color: '#a855f7', label: `能量 ${h.dxEnergy || 0}/10` };
+    if (h.heroKey === 'darxi') { let full = !!(h.dxEnh1 || h.dxEnh2); return { ratio: full ? 1 : (h.dxEnergy || 0) / 10, segments: 10, color: '#a855f7', label: full ? '能量 10/10（強化中）' : `能量 ${h.dxEnergy || 0}/10` }; }
     if (h.heroKey === 'duanyue') return { ratio: (h.dyMountain || 0) / 100, segments: 5, color: (h.dyMountain || 0) >= 100 ? '#fde047' : '#d97706', label: `山勢 ${Math.floor(h.dyMountain || 0)}/100` };
     if (h.heroKey === 'sajia') return { ratio: (h.sjEnh || 0) > 0 ? 1 : (h.sjAtkCnt || 0) / 3, segments: 3, color: (h.sjEnh || 0) > 0 ? '#a78bfa' : '#38bdf8', label: (h.sjEnh || 0) > 0 ? '強化普攻就緒' : `普攻 ${h.sjAtkCnt || 0}/3` };
     if (h.heroKey === 'xuanying') return { ratio: (h.xyEnergy || 0) / 300, segments: 3, color: '#f59e0b', label: `能量 ${Math.floor(h.xyEnergy || 0)}/300` };
@@ -5206,10 +5221,10 @@ function performAttackAs(player, mode = 'normal') {
                 let ang = Math.atan2(nearestTarget.y - player.y, nearestTarget.x - player.x);
                 let adx = Math.cos(ang), ady = Math.sin(ang);
                 let ox = player.x, oy = player.y;
-                let dest = clampPosition(nearestTarget.x + adx * 150, nearestTarget.y + ady * 150, player.radius);
+                let dest = clampPosition(nearestTarget.x + adx * 120, nearestTarget.y + ady * 120, player.radius);
                 let plen = Math.hypot(dest.x - ox, dest.y - oy) || 1;
                 let pdx = (dest.x - ox) / plen, pdy = (dest.y - oy) / plen;
-                let enhBase = 400 + (player.level - 1) * 10 + pAtkVal * 0.5;
+                let enhBase = 400 + (player.level - 1) * 10 + pAtkVal * 0.45;
                 let hits = entities.filter(e => e.alive && e.team !== player.team && !e.isUntargetable && !(e instanceof Building && e.type === 'fountain') && inDirRect(e, ox, oy, pdx, pdy, plen, 60 + (e instanceof Building ? e.radius : 0)));
                 let dealt = 0;
                 hits.forEach(e => {
@@ -5466,7 +5481,7 @@ function performAttackAs(player, mode = 'normal') {
             let diffAngle = Math.abs(angleToTarget - nearestTarget.rotation);
             if (diffAngle < Math.PI / 2) isBehind = true;
 
-            if (isBehind) rawFinalAtk *= 2.0;
+            if (isBehind) rawFinalAtk *= 1.5;
         }
 
         if (player.heroKey === 'nakroth') {
@@ -5605,18 +5620,28 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
     if (heroKey === 'darxi') {
         const mAtkD = player.getFullStats().mAtk;
         if (skillId === 1) {
-            let enh = !!player.dxEnh1; player.dxEnh1 = false;
-            skillCooldowns[1] = Math.max(1.5, 6 - (sLv - 1) * 0.3) * cdrMult;
+            if (!player.dxEnhCd) player.dxEnhCd = { 1: 0, 2: 0 };
+            let enh = !!player.dxEnh1 && (player.dxEnhCd[1] || 0) <= 0;   // 強化版與普通版冷卻分開
+            if (!enh && skillCooldowns[1] > 0) return;
+            let cd1 = Math.max(1.5, 6 - (sLv - 1) * 0.3) * cdrMult;
+            if (enh) { player.dxEnh1 = false; player.dxEnhCd[1] = cd1; } else skillCooldowns[1] = cd1;
             let hits = dxEnemiesIn(player.team, player.x, player.y, 240);
             hits.forEach(e => { e.mDefDownT = 1; });   // 破除 10% 魔法防禦 1 秒
             skillEffects.push({ x: player.x, y: player.y, life: 0.4, size: 240, color: 'rgba(168, 85, 247, 0.3)', team: player.team });
             if (hits.length) dxGain(player, 1);
             player.dxSpeedT = Math.max(player.dxSpeedT || 0, 2);   // 加速自身 20%
             player.dxEnhAtk = true;                                 // 獲得一發強化普攻（距離 +40）
-            if (enh) { player.setCC('霸體', 3); player.dxRed2T = 2; }   // 強化：霸體 3 秒、額外減傷 30% 2 秒
+            if (enh) {   // 強化：霸體 3 秒、額外減傷 30% 2 秒、2 秒內恢復 10% 已損生命值
+                player.setCC('霸體', 3); player.dxRed2T = 2;
+                let lostHp = Math.max(0, player.maxHp - player.hp);
+                for (let k = 1; k <= 4; k++) setTimeout(() => { if (isRunning && player.alive) player.hp = Math.min(player.maxHp, player.hp + lostHp * 0.025 * healMult(player)); }, k * 500);
+            }
         } else if (skillId === 2) {
-            let enh = !!player.dxEnh2; player.dxEnh2 = false;
-            skillCooldowns[2] = Math.max(1, 5 - (sLv - 1) * 0.1) * cdrMult;
+            if (!player.dxEnhCd) player.dxEnhCd = { 1: 0, 2: 0 };
+            let enh = !!player.dxEnh2 && (player.dxEnhCd[2] || 0) <= 0;
+            if (!enh && skillCooldowns[2] > 0) return;
+            let cd2 = Math.max(1, 5 - (sLv - 1) * 0.1) * cdrMult;
+            if (enh) { player.dxEnh2 = false; player.dxEnhCd[2] = cd2; } else skillCooldowns[2] = cd2;
             let d2 = Math.min(typeof customDist === 'number' ? customDist : 240, 240);
             dxZones.push({ x: player.x + dirX * d2, y: player.y + dirY * d2, r: enh ? 100 : 75, t: 1, owner: player, team: player.team,
                 dmg: (800 + (sLv - 1) * 100 + mAtkD * 1.2) * (enh ? 1.2 : 1) });   // 1 秒後在法陣內造成傷害
@@ -5624,9 +5649,8 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
             let u = player.dxUlt;
             if (u) {   // 5 秒內再次使用：位移到法陣中心並造成傷害
                 player.dxUlt = null;
-                player.startDash(u.x, u.y, 70);
-                setTimeout(() => {
-                    if (!isRunning || !player.alive) return;
+                { let c0 = clampPosition(u.x, u.y, player.radius); player.x = c0.x; player.y = c0.y; }   // 瞬移到法陣中心
+                {
                     let n = 0;
                     skillEffects.push({ x: u.x, y: u.y, life: 0.4, size: 75, color: 'rgba(168, 85, 247, 0.5)', team: player.team });
                     dxEnemiesIn(player.team, u.x, u.y, 75).forEach(e => {
@@ -5637,12 +5661,13 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
                     });
                     if (n > 0) dxGain(player, 1);
                     dxFinishUlt(player);
-                }, 180);
+                }
             } else {
                 if (skillCooldowns[3] > 0) return;
                 let d3 = Math.min(typeof customDist === 'number' ? customDist : 240, 240);
                 let px = player.x + dirX * d3, py = player.y + dirY * d3;
-                skillCooldowns[2] = 0;   // 刷新二技能
+                skillCooldowns[2] = 0;   // 刷新二技能（普通版與強化版都刷新）
+                if (player.dxEnhCd) player.dxEnhCd[2] = 0;
                 player.dxMarks = dxEnemiesIn(player.team, px, py, 75).map(e => ({ e: e, x: e.x, y: e.y }));   // 標記範圍內所有敵人
                 player.dxMarkT = 2; player.dxMarkC = { x: px, y: py, r: 75 };
                 player.dxUlt = { t: 5, x: px, y: py };
@@ -5733,6 +5758,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
                 player.dyRedV = 0.6; player.dyRedT = 1;
                 player.rotation = Math.atan2(dirY, dirX);
                 player.setStatus('拔劍蓄力', 1);
+                player.setCC('霸體', 1);   // 第二階段蓄力時霸體
                 let ox = player.x, oy = player.y;
                 skillEffects.push({ x: ox + dirX * 150, y: oy + dirY * 150, life: 1.0, size: 120, color: 'rgba(250, 204, 21, 0.12)', team: player.team });
                 setTimeout(() => {
@@ -5776,7 +5802,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
                     let uu = player.dyUlt;
                     if (n > 0) player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.10 * healMult(player));
                     if (uu && uu.p1 && uu.p2 && n > 0) {   // 完整連段獎勵
-                        player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.20 * healMult(player));
+                        player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.15 * healMult(player));
                         xyAddShield(player, 600 + player.maxHp * 0.15, 3);
                         entities.forEach(a => { if (a instanceof Hero && a.alive && a !== player && a.team === player.team && Math.hypot(a.x - player.x, a.y - player.y) <= 240 + a.radius) xyAddShield(a, 300 + a.maxHp * 0.075, 3); });
                         dyAddMountain(player, 100);
@@ -5846,7 +5872,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
         } else if (skillId === 2) {
             skillCooldowns[2] = 11 * cdrMult;
             player.startDash(player.x + dirX * 150, player.y + dirY * 150, 38);
-            let cast = { hits: new Map(), enh: enh, base: 400 + (sLv - 1) * 50 + pAtkBonus * 0.5, pAtk: pAtkBonus };
+            let cast = { hits: new Map(), enh: enh, base: 300 + (sLv - 1) * 50 + pAtkBonus * 0.4, pAtk: pAtkBonus };
             if (enh) player.setCC('霸體', 2);
             setTimeout(() => {   // 到達終點 0.2 秒後，360 度每 30 度一顆法球
                 if (!isRunning || !player.alive) return;
@@ -5905,7 +5931,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
             let off = (Math.random() - 0.5) * width;
             let vx = dirX * range + (-dirY) * off, vy = dirY * range + dirX * off;
             let vl = Math.hypot(vx, vy) || 1;
-            suFire(player, vx / vl, vy / vl, range, 650 + (sLv - 1) * 130 + pAtkBonus * 2.0, true, false, 0.06);
+            suFire(player, vx / vl, vy / vl, range, 650 + (sLv - 1) * 130 + pAtkBonus * 1.8, true, false, 0.06);
             player.attackLockTimer = Math.max(player.attackLockTimer, 24);   // 0.4 秒硬直
             player.rotation = Math.atan2(dirY, dirX);
         } else if (skillId === 3) {
@@ -6331,7 +6357,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
                     entities.forEach(e => {
                         if (!(e instanceof Building) && e.alive && e.team !== player.team && Math.hypot(e.x - tx, e.y - ty) <= 65) {
                             let isBehind = Math.abs(Math.atan2(e.y - player.y, e.x - player.x) - e.rotation) < Math.PI / 2;
-                            let finalHitDmg = isBehind ? calcRandomDmg(perHitDmg * 2.0) : 0;
+                            let finalHitDmg = isBehind ? calcRandomDmg(perHitDmg * 1.5) : 0;
                             e.takeDamage(finalHitDmg, player.team, 'physical', player);
                             applyEquipmentSkillHitBonus(player, e);
                             damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(finalHitDmg)}`, color: '#ff4500', life: 0.8 });
@@ -6510,7 +6536,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
         if (skillId === 1) {
             skillCooldowns[1] = Math.max(2.0, 5.0 - (sLv - 1) * 0.3) * cdrMult;
             let dmg = calcRandomDmg(600 + (sLv - 1) * 40 + pAtkBonus * 0.7);
-            let shieldRatio = 0.20 + (sLv - 1) * 0.05;
+            let shieldRatio = 0.10 + (sLv - 1) * 0.05;
             let shieldAmt = player.maxHp * Math.min(0.50, shieldRatio);
             player.shield = Math.min(player.maxHp * 0.6, (player.shield || 0) + shieldAmt);
             setTimeout(() => { if (player) player.shield = Math.max(0, (player.shield || 0) - shieldAmt); }, 3000);
@@ -6666,6 +6692,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
                 player.lilianaForm = 'fox';
             } else {
                 player.lilianaForm = 'human';
+                player.lilMAtkUntil = performance.now() + 5000;   // 狐狸大招轉回人類後 5 秒內：魔攻 +80
                 let st2 = heroSkillStage['liliana'][2];
                 if (st2) { st2.canSecondCast = false; st2.hitHero = false; st2.foxStage2Ready = false; }
             }
@@ -6700,7 +6727,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
                 });
             } else if (skillId === 2) {
                 skillCooldowns[2] = Math.max(3.0, 7.0 - (sLv - 1) * 0.5) * cdrMult;
-                let dmg = calcRandomDmg(200 + (sLv - 1) * 30 + mAtkBonus * 0.5 + krixiPassive);
+                let dmg = calcRandomDmg(450 + (sLv - 1) * 70 + mAtkBonus * 0.5 + krixiPassive);
                 projectiles.push({
                     x: player.x, y: player.y, startX: player.x, startY: player.y,
                     targetX: player.x + dirX * 240, targetY: player.y + dirY * 240,
@@ -6733,7 +6760,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
                     setTimeout(() => {
                         if (!isRunning || !player) return;
                         player.isCastingAction = false;
-                        let orbDmg = calcRandomDmg(1000 + (sLv - 1) * 70 + mAtkBonus * 2.0 + krixiPassive);
+                        let orbDmg = calcRandomDmg(600 + (sLv - 1) * 70 + mAtkBonus * 1.3 + krixiPassive);
                         entities.forEach(e => {   // 對每個敵人各丟出一顆會追蹤、越飛越快的法球
                             if (e !== player && e.alive && e.team !== player.team && !(e instanceof Building)) {
                                 foxOrbs.push({ x: player.x, y: player.y, target: e, speed: 3, age: 0, owner: player, dmg: orbDmg });
@@ -6793,7 +6820,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
             });
         } else if (skillId === 2) {
             skillCooldowns[2] = Math.max(2.0, 5.0 - (sLv - 1) * 0.6) * cdrMult;
-            let dmg = calcRandomDmg(900 + (sLv - 1) * 100 + mAtkBonus * 1.2 + krixiPassive);
+            let dmg = calcRandomDmg(800 + (sLv - 1) * 100 + mAtkBonus * 1.0 + krixiPassive);
             let slowPct = Math.min(0.80, 0.40 + (sLv - 1) * 0.08);
             let mDefPen = 100 + (sLv - 1) * 20;
             projectiles.push({
@@ -7414,7 +7441,7 @@ function updateStatusBuffBar() {
     }
     if (player.heroKey === 'darxi') {
         if (player.dxEnhAtk) items.push({ name: '強化普攻', icon: '強普', timer: 0, border: '#a855f7', color: '#c084fc' });
-        if ((player.dxRedT || 0) > 0) items.push({ name: '能量爆發', icon: '爆發', timer: Math.max(0, player.dxRedT), border: '#c084fc', color: '#e9d5ff' });
+        if (player.dxEnh1 || player.dxEnh2) items.push({ name: `強化狀態（${player.dxEnh1 ? '1' : ''}${player.dxEnh2 ? '2' : ''}技）`, icon: '強化', timer: 0, border: '#c084fc', color: '#e9d5ff' });
         if (player.dxUlt) items.push({ name: '大招·可位移', icon: '位移', timer: Math.max(0, player.dxUlt.t), border: '#a855f7', color: '#c084fc' });
     }
     if (player.heroKey === 'duanyue' && player.dyEnh) items.push({ name: '強化普攻', icon: '強普', timer: 0, border: '#f59e0b', color: '#fbbf24' });
@@ -7562,6 +7589,7 @@ function updateSkillUI() {
         } else {
             btn.classList.remove('locked');
             let showCd = skillCooldowns[i];
+            if (player.heroKey === 'darxi' && dxEnhReady(player, i)) showCd = 0;   // 強化版可用就顯示可用
             if (player.heroKey === 'sajia' && i === 2 && player.sjCharges && player.sjCharges[2] <= 0) showCd = Math.max(showCd, sjInterval(player) - player.sjProg[2]);
             if (player.heroKey === 'su' && i <= 2 && player.suCharges && player.suCharges[i] <= 0) showCd = Math.max(showCd, suInterval(player, i) - player.suProg[i]);   // 沒有存能就顯示下一發的倒數
             if (player.heroKey === 'xiaoqing' && i === 3 && player.xiaoqingS3Stage2Ready) {
