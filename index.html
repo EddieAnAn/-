@@ -1815,7 +1815,7 @@ const HERO_DB = {
     },
     'zhuxing': {
         name: '逐星', type: '射手 / 雙月弓', role: 'shooter', baseHp: 5200, hpGrowth: 190,
-        atk: 180, atkGrowth: 13, atkInterval: 0.65, atkRecovery: 0.25, range: 240,
+        atk: 180, atkGrowth: 13, atkInterval: 0.65, atkRecovery: 0.15, range: 240,
         skillConfig: { 1: { type: 'direction', range: 60, width: 30 }, 2: { type: 'direction', range: 300, width: 30 }, 3: { type: 'direction', range: 300, width: 30 } }
     },
     'kegelus': {
@@ -3521,6 +3521,7 @@ class Hero extends Entity {
         if (this.heroKey === 'murad' && this.muradIsUnlocked) base *= 1.3;
         if (this.heroKey === 'xuanying') base += 60;   // 被動：+60 物理攻擊
         if (this.heroKey === 'kegelus') base += (this.kgAquarium || 0) * 2;   // 水族館：每層 +2 物攻
+        if (this.heroKey === 'zhuxing') base += atkSpeedBonusOf(this) * 100 * 2;   // 逐星：每 1% 攻速轉成 2 點物攻
         if (this.heroKey === 'su') base += (this.equipBonuses.critRate || 0) * 100 * 2;   // 每 1% 爆擊率 = 2 點物攻
         return base;
     }
@@ -5136,7 +5137,8 @@ function atkSpeedBonusOf(p) {
     if (p.heroKey === 'kegelus') b += kgAsBonus(p);
     return b;
 }
-function atkSpeedMultOf(p) {   // 回傳「間隔倍率」，例如總攻速 200% → 0.5
+function atkSpeedMultOf(p) {
+    if (p.heroKey === 'zhuxing') return 1;   // 逐星：不受攻速影響   // 回傳「間隔倍率」，例如總攻速 200% → 0.5
     let cap = p.heroKey === 'kegelus' ? 3.0 : 2.0;   // 攻速最多 200%；凱格路士閾值 300%
     return 1 / Math.min(cap, 1 + atkSpeedBonusOf(p));
 }
@@ -5163,12 +5165,19 @@ function zxAddMark(e) {   // 星痕：最多 3 層，每層 5 秒（再命中會
 // o.skill：技能命中（可引爆星痕）；o.mark：施加星痕；o.ult：大招命中回 1 技能 1 秒冷卻；o.slow：[比例, 秒]
 function zxDeal(h, e, dmg, o) {
     o = o || {};
+    let before = e.hp + (e.shield || 0);
     e.takeDamage(dmg, h.team, 'physical', h);
+    let dealt = Math.max(0, before - (e.hp + (e.shield || 0)));
     damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(dmg)}`, color: '#facc15', life: 0.8 });
+    if (o.leech && dealt > 0) {   // 恢復造成傷害的 N%（對多個敵人造成傷害就恢復多份）
+        let heal = dealt * o.leech * healMult(h);
+        h.hp = Math.min(h.maxHp, h.hp + heal);
+        damageTexts.push({ x: h.x, y: h.y - 50, value: `+${Math.floor(heal)}`, color: '#00e676', life: 0.6 });
+    }
     if (o.skill) applyEquipmentSkillHitBonus(h, e);
     if (!(e instanceof Hero)) return;
-    if (o.skill && (e.zxMarks || 0) >= 3 && (e.zxBoomCd || 0) <= 0) {   // 星痕引爆：目標最大生命 4% 物理傷害；同一目標 5 秒一次
-        let b = (e.maxHp || 0) * 0.04;
+    if (o.skill && (e.zxMarks || 0) >= 3 && (e.zxBoomCd || 0) <= 0) {   // 星痕引爆：目標最大生命 6% 物理傷害；同一目標 5 秒一次
+        let b = (e.maxHp || 0) * 0.06;
         e.takeDamage(b, h.team, 'physical', h);
         damageTexts.push({ x: e.x + 14, y: e.y - 58, value: `引爆 ${Math.floor(b)}`, color: '#ffffff', life: 1.0 });
         e.zxMarks = 0; e.zxMarkT = 0; e.zxBoomCd = 5;
@@ -5177,6 +5186,7 @@ function zxDeal(h, e, dmg, o) {
     if (o.ult) { let c = zxCds(h); c[1] = Math.max(0, (c[1] || 0) - 1); }
     if (o.slow) { e.isSlowed = true; e.slowFactor = o.slow[0]; setTimeout(() => { if (e) e.isSlowed = false; }, o.slow[1] * 1000); }
 }
+
 function zxGainString(h) { h.zxString = Math.min(2, (h.zxString || 0) + 1); }
 function zxTakeString(h) {   // 使用二、三技能：消耗全部弦力 → 技能傷害 +5%/層，下次普攻 ×1.5
     let n = h.zxString || 0;
@@ -5215,33 +5225,36 @@ function zxArrowTick() {
         return true;
     });
 }
-function zxRing(h, x, y, r, dmg, o, onHero) {   // 範圍傷害（環形）
+function zxRing(h, x, y, r, dmg, o, onHero) {   // 範圍傷害（環形）；dmg 可以是數字或 (e)=>數字
     skillEffects.push({ x: x, y: y, life: 0.4, size: r, color: 'rgba(186, 230, 253, 0.4)', team: h.team });
     let any = false;
-    zxEnemyList(h.team, x, y, r).forEach(e => { zxDeal(h, e, dmg, o); if (e instanceof Hero) { any = true; if (onHero) onHero(e); } });
+    zxEnemyList(h.team, x, y, r).forEach(e => { zxDeal(h, e, typeof dmg === 'function' ? dmg(e) : dmg, o); if (e instanceof Hero) { any = true; if (onHero) onHero(e); } });
     return any;
 }
+
 // ---- 二技能 ----
 function zxEndS2(h) { h.zx2 = null; zxCds(h)[2] = zxFullCd(h, 2); if (h === getHumanPlayer()) updateSkillUI(); }
 function zxOpenS2(h, sb, target) {
-    if (h.zx2) return;
+    if (h.zx2) { if (target instanceof Hero && !(h.zx2.target instanceof Hero)) h.zx2.target = target; return; }
     h.zx2 = { t: 4, sb: sb, target: target || null, far: zxIsFar(h) };
     zxCds(h)[2] = 0;
     damageTexts.push({ x: h.x, y: h.y - 60, value: '第二階段！', color: '#7dd3fc', life: 1.0 });
     if (h === getHumanPlayer()) updateSkillUI();
 }
+
 function zxCastS2(h, dx, dy, pAtk) {
     let lv = zxLv(h, 2), cds = zxCds(h), z = h.zx2;
     if (!z) {   // ===== 第一階段 =====
         if (cds[2] > 0) return;
         cds[2] = zxFullCd(h, 2);
         let sb = zxTakeString(h);
-        if (zxIsFar(h)) {   // 穿星箭
-            let base = (450 + (lv - 1) * 60 + pAtk) * sb;
+        if (zxIsFar(h)) {   // 穿星箭（穿透；每擊中一個目標，之後傷害 +20%，最多 +100%）
+            let base = (450 + (lv - 1) * 60 + pAtk) * sb, count = 0;
             zxFire(h, { dx: dx, dy: dy, speed: 22, range: 300, width: 30, onHit: (a, e) => {
-                let f = 1 + 0.3 * Math.min(1, a.d / 300);   // 距離越遠傷害越高（最多 +30%）
-                zxDeal(h, e, calcRandomDmg(base * f), { skill: true, mark: true });
-                if (e instanceof Hero) { zxOpenS2(h, sb, e); return true; }
+                let f = (1 + 0.3 * Math.min(1, a.d / 300)) * (1 + 0.2 * Math.min(5, count));   // 距離最多 +30%；連續命中最多 +100%
+                count++;
+                zxDeal(h, e, calcRandomDmg(base * f), { skill: true, mark: true, leech: 0.4 });
+                zxOpenS2(h, sb, e);   // 命中任何敵方單位即解鎖第二階段
                 return false;
             } });
         } else {            // 弦月斬：扇形三支短距離弧形箭
@@ -5249,21 +5262,24 @@ function zxCastS2(h, dx, dy, pAtk) {
             [-0.5, 0, 0.5].forEach(ang => {
                 let c = Math.cos(ang), s = Math.sin(ang);
                 zxFire(h, { dx: dx * c - dy * s, dy: dx * s + dy * c, speed: 14, range: 90, width: 36, onHit: (a, e) => {
-                    zxDeal(h, e, calcRandomDmg(base), { skill: true });
-                    if (e instanceof Hero && !got) { got = true; zxGainString(h); zxOpenS2(h, sb, e); }
+                    zxDeal(h, e, calcRandomDmg(base), { skill: true, leech: 0.4 });
+                    zxGainString(h);            // 每命中一個單位 +1 弦力（最多 2 層）
+                    h.zxEmp3 = 3;               // 強化下 3 次普攻（傷害 ×1.2，額外恢復 5% 已損生命）
+                    if (e instanceof Hero) { zxOpenS2(h, sb, e); got = true; }
                     return false;
                 } });
             });
         }
     } else {      // ===== 第二階段 =====
-        if (z.far) {   // 追月箭：三支追蹤箭
-            let base = (180 + (lv - 1) * 25 + pAtk * 0.5) * z.sb, marked = new Set();
+        if (z.far) {   // 追月箭：三支追蹤箭（每擊中一個單位，該技能冷卻 -1 秒，每支箭最多一次）
+            let base = (180 + (lv - 1) * 25 + pAtk * 0.7) * z.sb, marked = new Set();
             h.zx2 = null; cds[2] = zxFullCd(h, 2);
             [-0.2, 0, 0.2].forEach(ang => {
                 let c = Math.cos(ang), s = Math.sin(ang);
                 zxFire(h, { dx: dx * c - dy * s, dy: dx * s + dy * c, speed: 16, range: 520, width: 28, homing: z.target && z.target.alive ? z.target : null, onHit: (a, e) => {
                     let first = !marked.has(e); marked.add(e);   // 同一目標本次技能最多 +1 層星痕
                     zxDeal(h, e, calcRandomDmg(base), { skill: true, mark: first });
+                    cds[2] = Math.max(0, (cds[2] || 0) - 1);
                     return true;
                 } });
             });
@@ -5278,23 +5294,28 @@ function zxCastS2(h, dx, dy, pAtk) {
         }
     }
 }
+
 // ---- 三技能（大招） ----
-function zxEndUlt(h) {
+function zxEndUlt(h, refund, keepStance) {   // refund：返還冷卻比例；keepStance：因切換姿態而結束時不要換回去
     let u = h.zxUlt; if (!u) return;
-    h.zxStance = u.orig;   // 大招結束後恢復原本姿態
+    if (u.charge) { h.clearCC('霸體'); h._saUntil = 0; }
+    if (!keepStance) h.zxStance = u.orig;   // 大招結束後恢復原本姿態
     h.zxUlt = null;
-    zxCds(h)[3] = zxFullCd(h, 3);
+    zxCds(h)[3] = zxFullCd(h, 3) * (1 - (refund || 0));
     if (h.statusDuration > 100) h.setStatus('', 0);
     if (h === getHumanPlayer()) updateSkillUI();
 }
+
 function zxUnlock(h, stage) {
     let u = h.zxUlt; if (!u) return;
-    u.stage = stage; u.stT = 5; u.busy = false;
+    u.stage = stage; u.stT = 10; u.busy = false;   // 每階段解鎖後 10 秒內要使用下一階段
     damageTexts.push({ x: h.x, y: h.y - 60, value: `大招 第${stage}階段`, color: '#7dd3fc', life: 1.0 });
 }
+
 function zxReleaseFar1(h, dx, dy, pAtk) {
     let u = h.zxUlt, lv = zxLv(h, 3);
     let frac = Math.min(1, u.charge.t / 2); u.charge = null; u.busy = true; u.stT = 0;
+    h.clearCC('霸體'); h._saUntil = 0;   // 放開後結束霸體
     let base = (600 + (lv - 1) * 100 + pAtk * 1.5) * (0.5 + 0.5 * frac) * u.sb;
     zxFire(h, { dx: dx, dy: dy, speed: 24, range: 150 + 150 * frac, width: 36, onHit: (a, e) => {
         zxDeal(h, e, calcRandomDmg(base), { skill: true, ult: true });
@@ -5302,15 +5323,16 @@ function zxReleaseFar1(h, dx, dy, pAtk) {
         return frac < 1 && e instanceof Hero;   // 蓄滿 2 秒：穿透所有敵人
     }, onEnd: () => { if (h.zxUlt === u && u.stage === 1) zxEndUlt(h); } });
 }
+
 function zxCastS3(h, dx, dy, customDist, pAtk) {
     let lv = zxLv(h, 3), cds = zxCds(h), u = h.zxUlt;
     if (!u) {   // ===== 開始大招 =====
         if (cds[3] > 0) return;
         cds[3] = 0;
         let sb = zxTakeString(h);
-        u = h.zxUlt = { orig: h.zxStance || 'far', stage: 1, t: 8, stT: 0, sb: sb, charge: null, busy: false, shots: 0, shotsDone: 0, shotHeroHits: 0, shotT: 0, aimX: dx, aimY: dy };
-        h.setStatus('萬星歸弦', 8);
-        if (zxIsFar(h)) { u.charge = { t: 0 }; damageTexts.push({ x: h.x, y: h.y - 60, value: '天穹蓄力…', color: '#7dd3fc', life: 1.0 }); return; }
+        u = h.zxUlt = { orig: h.zxStance || 'far', stage: 1, t: 60, stT: 0, sb: sb, charge: null, busy: false, shots: 0, shotsDone: 0, shotHeroHits: 0, shotT: 0, aimX: dx, aimY: dy };
+        h.setStatus('萬星歸弦', 3);
+        if (zxIsFar(h)) { u.charge = { t: 0 }; h.setCC('霸體', 2); damageTexts.push({ x: h.x, y: h.y - 60, value: '天穹蓄力…（霸體）', color: '#7dd3fc', life: 1.0 }); return; }
         // 近月第一階段：月輪蓄勢
         u.busy = true;
         let ok = zxRing(h, h.x, h.y, 150, calcRandomDmg((500 + (lv - 1) * 80 + pAtk) * u.sb), { skill: true, ult: true }, () => {});
@@ -5334,19 +5356,19 @@ function zxCastS3(h, dx, dy, customDist, pAtk) {
             let base = (900 + (lv - 1) * 150 + pAtk * 2) * u.sb;
             zxFire(h, { dx: dx, dy: dy, speed: 24, range: 300, width: 44, onHit: (a, e) => {
                 if (!(e instanceof Hero)) return false;
-                zxRing(h, a.x, a.y, 150, calcRandomDmg(base), { skill: true, ult: true, mark: false }, () => {});
+                zxRing(h, a.x, a.y, 150, (t) => calcRandomDmg(base) + Math.max(0, (t.maxHp || 0) - t.hp) * 0.10, { skill: true, ult: true, mark: false }, () => {});   // +敵方 10% 已損生命
                 return true;
             }, onEnd: () => { zxEndUlt(h); } });
         }
     } else {
         if (u.stage === 2) {   // 逐月連射：3 秒內三次快速射擊
             if (u.shots >= 3) return;
-            if (u.shots === 0) u.shotT = 3;
+            if (u.shots === 0) u.shotT = 10;
             u.shots++; u.stT = 0;
             let base = (250 + (lv - 1) * 40 + pAtk * 0.7) * u.sb, heroHit = false;
             zxFire(h, { dx: dx, dy: dy, speed: 24, range: 240, width: 30, onHit: (a, e) => {
                 zxDeal(h, e, calcRandomDmg(base), { skill: true, ult: true });
-                if (e instanceof Hero) heroHit = true;
+                heroHit = true;   // 命中任何敵方單位都算
                 return false;
             }, onEnd: () => {
                 if (h.zxUlt !== u) return;
@@ -5374,40 +5396,40 @@ function zxCastS1(h, dx, dy) {
     else        { h.startDash(h.x - dx * 90, h.y - dy * 90, 34); h.zxNext = 'pierce'; }       // 近月→遠月：向後跳 90
     h.zxStance = toNear ? 'near' : 'far';
     zxGainString(h);
+    if (!h.zx2) cds[2] = 0;   // 切換時刷新二技能冷卻（雙型態）
     let u = h.zxUlt;
-    if (u) {   // 大招期間切換姿態：重置目前大招階段，必須重新開始
-        u.stage = 1; u.stT = 0; u.charge = null; u.busy = false; u.shots = 0; u.shotsDone = 0; u.shotHeroHits = 0; u.shotT = 0;
-        if (zxIsFar(h)) { u.charge = { t: 0 }; u.aimX = dx; u.aimY = dy; }
-        else {
-            u.busy = true;
-            let lv = zxLv(h, 3);
-            setTimeout(() => {
-                if (!isRunning || !h.alive || h.zxUlt !== u) return;
-                let ok = zxRing(h, h.x, h.y, 150, calcRandomDmg((500 + (lv - 1) * 80 + h.getEffectiveAtk()) * u.sb), { skill: true, ult: true }, () => {});
-                if (ok) { zxGainString(h); zxUnlock(h, 2); } else zxEndUlt(h);
-            }, 250);
-        }
+    if (u) {   // 大招期間切換姿態：大招進入冷卻；要用第二階段時返還 66%，要用第三階段時返還 33%
+        zxEndUlt(h, u.stage === 2 ? 0.66 : (u.stage === 3 ? 0.33 : 0), true);
     }
     skillEffects.push({ x: h.x, y: h.y, life: 0.3, size: 50, color: 'rgba(125, 211, 252, 0.4)', team: h.team });
+    if (h === getHumanPlayer()) updateSkillUI();
 }
+
 function zxBasicAttack(h, t, raw, pAtkVal) {
-    let far = zxIsFar(h), m = atkSpeedMultOf(h), lv = zxLv(h, 1);
-    h.atkCooldown = Math.round((far ? 0.8 : 0.4) * m * 60);   // 遠月 0.8 秒／近月 0.4 秒
-    h.attackLockTimer = Math.round(0.25 * m * 60);
-    let d = raw * (far ? 1.15 : 0.8);
+    let far = zxIsFar(h), lv = zxLv(h, 1);
+    // 被動：不受攻速影響（攻速轉成物攻）；遠月 0.6 秒／近月 0.3 秒；硬直 0.15
+    h.atkCooldown = Math.round((far ? 0.6 : 0.3) * 60);
+    h.attackLockTimer = Math.round(0.15 * 60);
+    let d = raw * (far ? 1.15 : 1.2);
     let emp = h.zxEmp; if (emp) { d *= 1.5; h.zxEmp = false; damageTexts.push({ x: h.x, y: h.y - 60, value: '弦力強化', color: '#7dd3fc', life: 0.8 }); }
+    let emp3 = (h.zxEmp3 || 0) > 0;
+    if (emp3) { d *= 1.2; h.zxEmp3--; }   // 弦月斬強化：傷害 ×1.2
     let nx = h.zxNext; h.zxNext = null;
     let dmg = calcRandomDmg(d);
     t.takeDamage(dmg, h.team, 'physical', h);
     damageTexts.push({ x: t.x, y: t.y - 35, value: `${Math.floor(dmg)}`, color: '#facc15', life: 0.8 });
     applyEquipmentBasicAttackBonus(h, t, pAtkVal);
     attackEffects.push({ x: t.x, y: t.y, life: 0.3, radius: 22, color: '#bae6fd' });
-    if (t instanceof Hero) {
-        if (far) zxAddMark(t);   // 遠月：命中英雄施加星痕
-        else {                   // 近月：恢復 1.5% 已損生命
-            let heal = Math.max(0, h.maxHp - h.hp) * 0.015 * healMult(h);
-            if (heal > 0) { h.hp = Math.min(h.maxHp, h.hp + heal); damageTexts.push({ x: h.x, y: h.y - 50, value: `+${Math.floor(heal)}`, color: '#00e676', life: 0.8 }); }
-        }
+    let c = zxCds(h); c[2] = Math.max(0, (c[2] || 0) - 1);   // 命中目標：二技能冷卻 -1 秒（兩種姿態）
+    if (far) { if (t instanceof Hero) zxAddMark(t); }   // 遠月：命中英雄施加星痕
+    else {                                              // 近月：命中任何敵方單位恢復 3% 最大生命
+        let heal = h.maxHp * 0.03 * healMult(h);
+        h.hp = Math.min(h.maxHp, h.hp + heal);
+        damageTexts.push({ x: h.x, y: h.y - 50, value: `+${Math.floor(heal)}`, color: '#00e676', life: 0.8 });
+    }
+    if (emp3) {   // 弦月斬強化：額外恢復 5% 已損生命
+        let heal = Math.max(0, h.maxHp - h.hp) * 0.05 * healMult(h);
+        if (heal > 0) { h.hp = Math.min(h.maxHp, h.hp + heal); damageTexts.push({ x: h.x, y: h.y - 64, value: `+${Math.floor(heal)}`, color: '#00e676', life: 0.8 }); }
     }
     if (nx === 'slide') {   // 額外 150（+20）物理傷害，減速 25% 1 秒
         let ex = calcRandomDmg((150 + (lv - 1) * 20) * (emp ? 1.5 : 1));
@@ -5429,6 +5451,7 @@ function zxBasicAttack(h, t, raw, pAtkVal) {
     }
     if (h === getHumanPlayer()) updateSkillUI();
 }
+
 function zxAimCfg(h, id) {
     let far = zxIsFar(h), u = h.zxUlt, z = h.zx2;
     if (id === 1) return far ? { type: 'direction', range: 60, width: 30 } : { type: 'direction', range: 90, width: 30 };
@@ -7910,10 +7933,11 @@ function updateStatusBuffBar() {
     if (player.heroKey === 'zhuxing') {
         items.push({ name: player.zxStance === 'near' ? '近月姿態' : '遠月姿態', icon: player.zxStance === 'near' ? '近月' : '遠月', timer: 0, border: '#38bdf8', color: '#bae6fd' });
         if ((player.zxString || 0) > 0) items.push({ name: `弦力 ${player.zxString}層`, icon: '弦力', timer: 0, border: '#7dd3fc', color: '#e0f2fe' });
+        if ((player.zxEmp3 || 0) > 0) items.push({ name: `弦月斬強化 ${player.zxEmp3}次`, icon: '強化', timer: 0, border: '#22c55e', color: '#86efac' });
         if (player.zxEmp) items.push({ name: '下次普攻 ×1.5', icon: '強普', timer: 0, border: '#f59e0b', color: '#fbbf24' });
         if (player.zxNext) items.push({ name: player.zxNext === 'slide' ? '強化普攻（減速）' : '強化普攻（穿透箭）', icon: '強普', timer: 0, border: '#f59e0b', color: '#fbbf24' });
         if (player.zx2) items.push({ name: '二技能·第二階段', icon: '二技', timer: Math.max(0, player.zx2.t), border: '#0ea5e9', color: '#7dd3fc' });
-        if (player.zxUlt) items.push({ name: `萬星歸弦·第${player.zxUlt.stage}階段`, icon: '大招', timer: Math.max(0, player.zxUlt.t), border: '#a78bfa', color: '#ddd6fe' });
+        if (player.zxUlt) items.push({ name: `萬星歸弦·第${player.zxUlt.stage}階段`, icon: '大招', timer: Math.max(0, player.zxUlt.stT || 0), border: '#a78bfa', color: '#ddd6fe' });
     }
     if (player.heroKey === 'kegelus') {
         if ((player.kgAquarium || 0) > 0) items.push({ name: `水族館 ${player.kgAquarium}層`, icon: `${player.kgAquarium}層`, timer: 0, border: '#0ea5e9', color: '#7dd3fc' });
