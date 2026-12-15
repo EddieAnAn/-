@@ -1813,6 +1813,11 @@ const HERO_DB = {
         atk: 160, atkGrowth: 12, atkInterval: 0.8, atkRecovery: 0.35, range: 60,
         skillConfig: { 1: { type: 'direction', range: 60, width: 110 }, 2: { type: 'direction', range: 150, width: 60 }, 3: { type: 'position', range: 240, circleRadius: 180 } }
     },
+    'kegelus': {
+        name: '凱格路士', type: '戰士 / 水族館連擊', role: 'warrior', baseHp: 6200, hpGrowth: 240,
+        atk: 100, atkGrowth: 12, atkInterval: 0.5, atkRecovery: 0.2, range: 120,
+        skillConfig: { 1: { type: 'direction', range: 150, width: 60 }, 2: { type: 'range', range: 150 }, 3: { type: 'range', range: 150 } }
+    },
 };
 
 { const _b = HERO_DB.biluoer, _m = HERO_DB.maga; delete HERO_DB.maga; delete HERO_DB.biluoer; HERO_DB.biluoer = _b; HERO_DB.maga = _m; }
@@ -2951,7 +2956,8 @@ class Building extends Entity {
             }
         }
     }
-    onDeath(sourceTeam) {
+    onDeath(sourceTeam, attackerEntity) {
+        if (this.type === 'tower' && attackerEntity instanceof Hero && attackerEntity.heroKey === 'kegelus') kgAddAquarium(attackerEntity, 8);   // 拆塔：水族館 +8
         if (this.type === 'tower' && gameMode === '3v3') {
             showTowerBanner(sourceTeam === 'blue' ? '成功摧毀敵方防禦塔！' : '我方防禦塔被摧毀！', sourceTeam === 'blue' ? '#00e676' : '#ff4444');
             return;
@@ -3045,6 +3051,7 @@ class Minion extends Entity {
             damageTexts.push({ x: player.x, y: player.y - 65, value: '3技重置', color: '#00e676', life: 1.5 });
             player.butterflyMarkedTarget = null;
         }
+        if (attackerEntity instanceof Hero && attackerEntity.heroKey === 'kegelus' && attackerEntity.team === sourceTeam) kgAddAquarium(attackerEntity, 1);   // 擊殺小兵：水族館 +1
     }
 }
 
@@ -3505,6 +3512,7 @@ class Hero extends Entity {
         let base = this.basePAtk + this.equipBonuses.pAtk;
         if (this.heroKey === 'murad' && this.muradIsUnlocked) base *= 1.3;
         if (this.heroKey === 'xuanying') base += 60;   // 被動：+60 物理攻擊
+        if (this.heroKey === 'kegelus') base += (this.kgAquarium || 0) * 2;   // 水族館：每層 +2 物攻
         if (this.heroKey === 'su') base += (this.equipBonuses.critRate || 0) * 100 * 2;   // 每 1% 爆擊率 = 2 點物攻
         return base;
     }
@@ -3545,6 +3553,7 @@ class Hero extends Entity {
         let killer = (attackerEntity && attackerEntity instanceof Hero && attackerEntity !== this && attackerEntity.team !== this.team) ? attackerEntity : null;
         if (!killer && this.lastHeroAttacker && this.lastHeroAttacker.h.team !== this.team && gameTimeSeconds - this.lastHeroAttacker.t <= 10) killer = this.lastHeroAttacker.h;
         if (killer) killer.kills++;
+        if (killer && killer.heroKey === 'kegelus') kgAddAquarium(killer, 4);   // 擊殺英雄：水族館 +4
         let killerIsPlayer = !!(killer && killer === player);
         let assisters = [];
         if (this.recentAttackers) {
@@ -3572,6 +3581,7 @@ class Hero extends Entity {
             if (mk >= 2) headlines.push(['', '', '雙殺', '三殺', '四殺', '五殺'][Math.min(5, mk)]);
         }
         assisters.forEach(h => h.gainExpAndGold(20, 100 + Math.round(200 / 7 * streak)));
+        assisters.forEach(h => { if (h.heroKey === 'kegelus') kgAddAquarium(h, 4); });   // 助攻：水族館 +4
         if (killer) {
             let foes = entities.filter(e => e instanceof Hero && e.team === this.team);
             if (foes.length > 1 && foes.every(e => !e.alive)) headlines.push('ACE');
@@ -4303,6 +4313,7 @@ Hero.prototype.tickItemTimers = function() {
     if (this.heroKey === 'maga') magaTick(this);
     if (this.heroKey === 'su') suTick(this);
     if (this.heroKey === 'xuanying') xyTick(this);
+    if (this.heroKey === 'kegelus') kgTick(this);
     if (this.heroKey === 'sajia') sjTick(this);
     if (this.heroKey === 'biluoer') {
         if (this.biluoerBeast && this.biluoerBeastTimer > 0) {
@@ -4914,6 +4925,7 @@ function getAttackRangeOf(player) {
 function getHeroPassiveBarInfo(h) {
     if (!(h instanceof Hero)) return null;
     if (h.heroKey === 'darxi') { let full = !!(h.dxEnh1 || h.dxEnh2); return { ratio: full ? 1 : (h.dxEnergy || 0) / 10, segments: 10, color: '#a855f7', label: full ? '能量 10/10（強化中）' : `能量 ${h.dxEnergy || 0}/10` }; }
+    if (h.heroKey === 'kegelus') return { ratio: (h.kgStacks || 0) / 6, segments: 6, color: '#38bdf8', label: `連擊 ${h.kgStacks || 0}/6` };
     if (h.heroKey === 'duanyue') return { ratio: (h.dyMountain || 0) / 100, segments: 5, color: (h.dyMountain || 0) >= 100 ? '#fde047' : '#d97706', label: `山勢 ${Math.floor(h.dyMountain || 0)}/100` };
     if (h.heroKey === 'sajia') return { ratio: (h.sjEnh || 0) > 0 ? 1 : (h.sjAtkCnt || 0) / 3, segments: 3, color: (h.sjEnh || 0) > 0 ? '#a78bfa' : '#38bdf8', label: (h.sjEnh || 0) > 0 ? '強化普攻就緒' : `普攻 ${h.sjAtkCnt || 0}/3` };
     if (h.heroKey === 'xuanying') return { ratio: (h.xyEnergy || 0) / 300, segments: 3, color: '#f59e0b', label: `能量 ${Math.floor(h.xyEnergy || 0)}/300` };
@@ -5104,6 +5116,33 @@ function _applyEquipmentSkillHitBonus(caster, target) {
 }
 
 function getHumanSkillLevels() { return skillLevels; }
+// ===== 攻擊速度：間隔 = 原間隔 / 總攻速（總攻速 = 100% + 加成）；硬直也用同一倍率 =====
+function kgAsBonus(p) {   // 凱格路士：連擊每層 +10%、水族館每層 +2%、二技 +50%
+    return (p.kgStacks || 0) * 0.10 + (p.kgAquarium || 0) * 0.02 + ((p.kgS2T || 0) > 0 ? 0.5 : 0);
+}
+function atkSpeedBonusOf(p) {
+    let b = (p.equipBonuses.atkSpeed || 0) + (p.heroKey === 'maga' ? (p.magaStacks || 0) * 0.05 : 0);
+    if (p.heroKey === 'kegelus') b += kgAsBonus(p);
+    return b;
+}
+function atkSpeedMultOf(p) {   // 回傳「間隔倍率」，例如總攻速 200% → 0.5
+    let cap = p.heroKey === 'kegelus' ? 3.0 : 2.0;   // 攻速最多 200%；凱格路士閾值 300%
+    return 1 / Math.min(cap, 1 + atkSpeedBonusOf(p));
+}
+// ===== 凱格路士 =====
+function kgAddAquarium(h, n) {
+    h.kgAquarium = (h.kgAquarium || 0) + n;
+    damageTexts.push({ x: h.x, y: h.y - 55, value: `水族館 +${n}`, color: '#38bdf8', life: 1.0 });
+}
+function kgOnAttack(h) {   // 被動：每次普攻疊一層（最多 6 層，持續 6 秒，每次普攻刷新）
+    h.kgStacks = Math.min(6, (h.kgStacks || 0) + 1);
+    h.kgStackT = 6;
+}
+function kgTick(h) {
+    const dt = 1 / 60;
+    if ((h.kgStackT || 0) > 0) { h.kgStackT -= dt; if (h.kgStackT <= 0) { h.kgStackT = 0; h.kgStacks = 0; } }
+    if ((h.kgS2T || 0) > 0) { h.kgS2T -= dt; if (h.kgS2T <= 0) h.kgS2T = 0; }
+}
 function calcAtkFor(p, base, interval) { return calcBasicAttackDamage(p, base, interval) * (p.isPlayer ? 1 : (p.statMultiplier || 1)); }
 
 function performAttack() { performAttackAs(player, attackMode); }
@@ -5141,7 +5180,7 @@ function performAttackAs(player, mode = 'normal') {
 
     if (nearestTarget) {
         player.outOfCombatTimer = 0; 
-        let equipAtkSpeedMult = 1 / (1 + (player.equipBonuses.atkSpeed || 0) + (player.heroKey === 'maga' ? (player.magaStacks || 0) * 0.05 : 0));
+        let equipAtkSpeedMult = atkSpeedMultOf(player);
 
         let currentInterval = player.heroData.atkInterval;
         if (player.heroKey === 'slimz') {
@@ -5158,7 +5197,7 @@ function performAttackAs(player, mode = 'normal') {
 
         if (player.heroKey === 'xiaoqing') {
             player.atkCooldown = Math.round(0.6 * equipAtkSpeedMult * 60);
-            player.attackLockTimer = Math.round(0.3 * 60);
+            player.attackLockTimer = Math.round(0.3 * equipAtkSpeedMult * 60);   // 硬直也用攻速換算
             if ((player.xiaoqingEmpStacks || 0) > 0) {
                 player.xiaoqingEmpStacks--;
                 rawFinalAtk += 20;
@@ -5174,9 +5213,33 @@ function performAttackAs(player, mode = 'normal') {
             return;
         }
 
+        if (player.heroKey === 'kegelus') {
+            kgOnAttack(player);   // 被動：先疊層再算攻速
+            let kgMult = atkSpeedMultOf(player);
+            player.atkCooldown = Math.round(currentInterval * kgMult * 60);
+            player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.2) * kgMult * 60);
+            let s2On = (player.kgS2T || 0) > 0;
+            let kgDmg = calcRandomDmg(rawFinalAtk + (s2On ? 30 : 0));   // 二技：每下普攻額外 +30 物理傷害
+            let hpBefore = nearestTarget.hp + (nearestTarget.shield || 0);
+            nearestTarget.takeDamage(kgDmg, player.team, 'physical', player);
+            if (s2On) {   // 二技：恢復造成傷害的 40%
+                let dealt = Math.max(0, hpBefore - (nearestTarget.hp + (nearestTarget.shield || 0)));
+                let heal = dealt * 0.4 * healMult(player);
+                if (heal > 0) {
+                    player.hp = Math.min(player.maxHp, player.hp + heal);
+                    damageTexts.push({ x: player.x, y: player.y - 50, value: `+${Math.floor(heal)}`, color: '#00e676', life: 0.8 });
+                }
+            }
+            applyEquipmentBasicAttackBonus(player, nearestTarget, pAtkVal);
+            damageTexts.push({ x: nearestTarget.x, y: nearestTarget.y - 35, value: `${Math.floor(kgDmg)}`, color: '#facc15', life: 0.8 });
+            attackEffects.push({ x: nearestTarget.x, y: nearestTarget.y, life: 0.3, radius: 25, color: '#38bdf8' });
+            if (player === getHumanPlayer()) updateSkillUI();
+            return;
+        }
+
         if (player.heroKey === 'florentino') {
             player.atkCooldown = Math.round(0.4 * equipAtkSpeedMult * 60);
-            player.attackLockTimer = Math.round(0.2 * 60);
+            player.attackLockTimer = Math.round(0.2 * equipAtkSpeedMult * 60);   // 硬直也用攻速換算
             if (player.florentinoOocDashReady || player.florentinoFlowerDashReady) {
                 player.florentinoOocDashReady = false;
                 player.florentinoFlowerDashReady = false;
@@ -5215,7 +5278,7 @@ function performAttackAs(player, mode = 'normal') {
         if (player.heroKey === 'biluoer') {
             if (player.biluoerBeast) return;
             player.atkCooldown = Math.round(0.2 * equipAtkSpeedMult * 60);
-            player.attackLockTimer = Math.round(0.1 * 60);
+            player.attackLockTimer = Math.round(0.1 * equipAtkSpeedMult * 60);   // 硬直也用攻速換算
             if ((player.biluoerEnh || 0) > 0) {
                 player.biluoerEnh--;
                 let ang = Math.atan2(nearestTarget.y - player.y, nearestTarget.x - player.x);
@@ -5260,7 +5323,7 @@ function performAttackAs(player, mode = 'normal') {
             if ((player.sjEnh || 0) > 0) {   // 強化普攻：300 + 100% 魔攻，射程 +20，穿透
                 player.sjEnh--;
                 player.atkCooldown = Math.round(currentInterval * equipAtkSpeedMult * 60);
-                player.attackLockTimer = Math.round(0.3 * 60);
+                player.attackLockTimer = Math.round(0.3 * equipAtkSpeedMult * 60);   // 硬直也用攻速換算
                 let ang = Math.atan2(nearestTarget.y - player.y, nearestTarget.x - player.x);
                 sjBolts.push({ kind: 'enh', x: player.x, y: player.y, dx: Math.cos(ang), dy: Math.sin(ang), traveled: 0, max: 420, speed: 14, owner: player, team: player.team, dmg: 300 + player.getFullStats().mAtk * 0.3, hit: new Set() });
                 if (player.sjChain) { player.sjChain.enh++; sjAddStacks(player, 4); }   // 三技期間：記錄強普次數（解鎖第 4、5 段位移）、+4 風煞
@@ -5287,7 +5350,7 @@ function performAttackAs(player, mode = 'normal') {
         if (player.heroKey === 'xuanying' && (player.xyEnhType || 0) > 0) { xyEnhancedAttack(player, nearestTarget); return; }
         if (player.heroKey === 'slimz') {
             player.atkCooldown = Math.round(currentInterval * equipAtkSpeedMult * 60);
-            player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.1) * 60);
+            player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.1) * equipAtkSpeedMult * 60);   // 硬直也用攻速換算
             let st = heroSkillStage['slimz'];
             st.atks++;
             if (st.s2ActiveTimer > 0) rawFinalAtk *= 1.5;
@@ -5310,8 +5373,8 @@ function performAttackAs(player, mode = 'normal') {
         if (player.heroKey === 'valhein') {
             player.addValheinPassiveStack();
             let atkSpeedBonus = player.valheinPassiveStacks * 0.10 + (player.equipBonuses.atkSpeed || 0);
-            player.atkCooldown = Math.round(Math.max(0.2, 0.6 / (1 + atkSpeedBonus)) * 60);
-            player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.3) * 60);
+            player.atkCooldown = Math.round(Math.max(0.2, 0.6 / Math.min(2.0, 1 + atkSpeedBonus)) * 60);   // 攻速上限 200%
+            player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.3) / Math.min(2.0, 1 + atkSpeedBonus) * 60);
 
             if (player.valheinPassiveStacks > 0) {
                 rawFinalAtk += player.valheinPassiveStacks * 20;
@@ -5326,7 +5389,7 @@ function performAttackAs(player, mode = 'normal') {
 
         if (player.heroKey === 'lindis') {
             player.atkCooldown = Math.round(player.heroData.atkInterval * equipAtkSpeedMult * 60);
-            player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.15) * 60);
+            player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.15) * equipAtkSpeedMult * 60);   // 硬直也用攻速換算
             let attackCount = player.lindisPassiveNextAtk ? 3 : 1;
             player.lindisPassiveNextAtk = false; 
 
@@ -5361,7 +5424,7 @@ function performAttackAs(player, mode = 'normal') {
                 player.muradUnlockTimer = 5.0;
             }
             player.atkCooldown = Math.round(player.heroData.atkInterval * equipAtkSpeedMult * 60);
-            player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.2) * 60);
+            player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.2) * equipAtkSpeedMult * 60);   // 硬直也用攻速換算
             let totalDmg = calcRandomDmg(rawFinalAtk);
             nearestTarget.takeDamage(totalDmg, player.team, 'physical', player);
             applyEquipmentBasicAttackBonus(player, nearestTarget, pAtkVal);
@@ -5373,7 +5436,7 @@ function performAttackAs(player, mode = 'normal') {
         if (player.heroKey === 'liliana') {
             if (player.lilianaForm === 'human') {
                 player.atkCooldown = Math.round(0.5 * equipAtkSpeedMult * 60); 
-                player.attackLockTimer = Math.round(0.3 * 60); 
+                player.attackLockTimer = Math.round(0.3 * equipAtkSpeedMult * 60);   // 硬直也用攻速換算 
                 let totalDmg = calcRandomDmg(rawFinalAtk);
                 nearestTarget.takeDamage(totalDmg, player.team, 'physical', player);
                 applyEquipmentBasicAttackBonus(player, nearestTarget, pAtkVal);
@@ -5383,7 +5446,7 @@ function performAttackAs(player, mode = 'normal') {
                 if (player.lilianaFoxAutoReady) {
                     player.lilianaFoxAutoReady = false;
                     player.atkCooldown = Math.round(0.4 * equipAtkSpeedMult * 60);
-                    player.attackLockTimer = 30;
+                    player.attackLockTimer = Math.round(30 * equipAtkSpeedMult);
                     player.isCastingAction = true;
                     player.setStatus('狐狸三連擊', 0.5);
 
@@ -5411,7 +5474,7 @@ function performAttackAs(player, mode = 'normal') {
                 let foxBase = 190 + (player.level - 1) * 17;
                 let foxRaw = calcAtkFor(player, foxBase, 0.4);
                 player.atkCooldown = Math.round(0.4 * equipAtkSpeedMult * 60); 
-                player.attackLockTimer = Math.round(0.2 * 60); 
+                player.attackLockTimer = Math.round(0.2 * equipAtkSpeedMult * 60);   // 硬直也用攻速換算 
                 let totalDmg = calcRandomDmg(foxRaw);
                 nearestTarget.takeDamage(totalDmg, player.team, 'physical', player);
                 applyEquipmentBasicAttackBonus(player, nearestTarget, pAtkVal);
@@ -5423,7 +5486,7 @@ function performAttackAs(player, mode = 'normal') {
 
         if (player.heroKey === 'butterfly') {
             player.atkCooldown = Math.round(player.heroData.atkInterval * equipAtkSpeedMult * 60);
-            player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.3) * 60);
+            player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.3) * equipAtkSpeedMult * 60);   // 硬直也用攻速換算
             let totalDmg = calcRandomDmg(rawFinalAtk);
             nearestTarget.takeDamage(totalDmg, player.team, 'physical', player);
             applyEquipmentBasicAttackBonus(player, nearestTarget, pAtkVal);
@@ -5434,7 +5497,7 @@ function performAttackAs(player, mode = 'normal') {
 
         if (player.heroKey === 'raz') {
             player.atkCooldown = Math.round(player.heroData.atkInterval * equipAtkSpeedMult * 60); 
-            player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.4) * 60); 
+            player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.4) * equipAtkSpeedMult * 60);   // 硬直也用攻速換算 
             let totalDmg = calcRandomDmg(rawFinalAtk);
 
             if (player.razHasEnhancedAtk) {
@@ -5494,7 +5557,7 @@ function performAttackAs(player, mode = 'normal') {
 
         let interval = (player.heroData.atkInterval || 0.5) * equipAtkSpeedMult;
         player.atkCooldown = Math.round(interval * 60);
-        player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.3) * 60);
+        player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.3) * equipAtkSpeedMult * 60);   // 硬直也用攻速換算
         
         let nakAoe = false;
         if (player.hasEnhancedAttack) {
@@ -6067,6 +6130,37 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
         }
         updateSkillUI();
         updateStatusBuffBar();
+        return;
+    }
+
+    if (heroKey === 'kegelus') {
+        if (skillId === 1) {   // 一技：向指定方向位移，對路徑造成傷害
+            skillCooldowns[1] = Math.max(1.5, 6 - (sLv - 1) * 0.2) * cdrMult;
+            let kd = calcRandomDmg(240 + (sLv - 1) * 60);
+            let kx0 = player.x, ky0 = player.y;
+            player.startDash(kx0 + dirX * 150, ky0 + dirY * 150, 38);
+            for (let k = 1; k <= 4; k++) {
+                skillEffects.push({ x: kx0 + dirX * 40 * k, y: ky0 + dirY * 40 * k, life: 0.35, size: 30, color: 'rgba(56, 189, 248, 0.7)', team: player.team });
+            }
+            entities.forEach(e => {
+                if (!(e instanceof Building) && e.alive && e.team !== player.team && !e.isUntargetable && inDirRect(e, kx0, ky0, dirX, dirY, 150, 60)) {
+                    e.takeDamage(kd, player.team, 'physical', player);
+                    applyEquipmentSkillHitBonus(player, e);
+                    damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(kd)}`, color: '#facc15', life: 0.8 });
+                }
+            });
+        } else if (skillId === 2) {   // 二技：5 秒內普攻 +30 物傷、+50% 攻速、吸 40%
+            skillCooldowns[2] = Math.max(2, 11 - (sLv - 1) * 0.4) * cdrMult;
+            player.kgS2T = 5;
+            skillEffects.push({ x: player.x, y: player.y, life: 0.4, size: 150, color: 'rgba(245, 158, 11, 0.3)', team: player.team });
+            player.setStatus('強化普攻', 5);
+        } else if (skillId === 3) {   // 大招：立即疊滿 6 層連擊，霸體 8 秒
+            skillCooldowns[3] = Math.max(5, 23 - (sLv - 1) * 1) * cdrMult;
+            player.kgStacks = 6; player.kgStackT = 6;
+            player.setCC('霸體', 8);
+            skillEffects.push({ x: player.x, y: player.y, life: 0.5, size: 150, color: 'rgba(56, 189, 248, 0.35)', team: player.team });
+        }
+        updateSkillUI();
         return;
     }
 
@@ -7443,6 +7537,11 @@ function updateStatusBuffBar() {
         if (player.dxEnhAtk) items.push({ name: '強化普攻', icon: '強普', timer: 0, border: '#a855f7', color: '#c084fc' });
         if (player.dxEnh1 || player.dxEnh2) items.push({ name: `強化狀態（${player.dxEnh1 ? '1' : ''}${player.dxEnh2 ? '2' : ''}技）`, icon: '強化', timer: 0, border: '#c084fc', color: '#e9d5ff' });
         if (player.dxUlt) items.push({ name: '大招·可位移', icon: '位移', timer: Math.max(0, player.dxUlt.t), border: '#a855f7', color: '#c084fc' });
+    }
+    if (player.heroKey === 'kegelus') {
+        if ((player.kgAquarium || 0) > 0) items.push({ name: `水族館 ${player.kgAquarium}層`, icon: `${player.kgAquarium}層`, timer: 0, border: '#0ea5e9', color: '#7dd3fc' });
+        if ((player.kgStacks || 0) > 0) items.push({ name: `連擊 ${player.kgStacks}層`, icon: '連擊', timer: Math.max(0, player.kgStackT || 0), border: '#38bdf8', color: '#bae6fd' });
+        if ((player.kgS2T || 0) > 0) items.push({ name: '強化普攻（吸血）', icon: '強普', timer: player.kgS2T, border: '#f59e0b', color: '#fbbf24' });
     }
     if (player.heroKey === 'duanyue' && player.dyEnh) items.push({ name: '強化普攻', icon: '強普', timer: 0, border: '#f59e0b', color: '#fbbf24' });
     if (player.heroKey === 'duanyue' && (player.dyStacks || 0) > 0) items.push({ name: `強技 ${player.dyStacks}層`, icon: '強技', timer: 0, border: '#d97706', color: '#fbbf24' });
