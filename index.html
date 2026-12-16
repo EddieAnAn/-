@@ -1822,7 +1822,7 @@ const HERO_DB = {
     'xinglu': {
         name: '星律', type: '法師 / 魔典共鳴', role: 'mage', baseHp: 5000, hpGrowth: 200,
         atk: 150, atkGrowth: 10, atkInterval: 0.7, atkRecovery: 0.25, range: 150,
-        skillConfig: { 1: { type: 'direction', range: 240, width: 40 }, 2: { type: 'position', range: 240, circleRadius: 180 }, 3: { type: 'position', range: 240, circleRadius: 150 } }
+        skillConfig: { 1: { type: 'direction', range: 240, width: 40 }, 2: { type: 'position', range: 240, circleRadius: 120 }, 3: { type: 'position', range: 240, circleRadius: 120 } }
     },
     'ligang': {
         name: '李岡', type: '刺客 / 法球標記', role: 'assassin', baseHp: 5600, hpGrowth: 200,
@@ -5683,7 +5683,7 @@ function xlSegDist(px, py, ax, ay, bx, by) {
 // ---- 一技能 ----
 function xlPageExplode(pg, r) {
     if (pg.done) return; pg.done = true;
-    let h = pg.owner; h.xlPage = null; xlCds(h)[1] = xlFullCd(h, 1);
+    let h = pg.owner; h.xlPage = null;
     skillEffects.push({ x: pg.x, y: pg.y, life: 0.35, size: r, color: 'rgba(165, 180, 252, 0.45)', team: h.team });
     let gained = false;
     zxEnemyList(h.team, pg.x, pg.y, r).forEach(e => {
@@ -5695,11 +5695,10 @@ function xlPageExplode(pg, r) {
 }
 function xlCastS1(h, dx, dy, mAtk) {
     let cds = xlCds(h);
-    if (h.xlPage) { xlPageExplode(h.xlPage, 170); return; }   // 飛行中再按：提前引爆（範圍 170）
-    if (cds[1] > 0) return;
-    cds[1] = 0;
+    if (h.xlPage || cds[1] > 0) return;
+    cds[1] = xlFullCd(h, 1);
     let b = xlTakeBoom(h), l = Math.hypot(dx, dy) || 1;
-    let pg = { x: h.x, y: h.y, dx: dx / l, dy: dy / l, d: 0, range: 240, speed: 12, owner: h, lv: xlLv(h, 1), mAtk: mAtk, m: b ? b.m : null, boom: !!b, done: false };
+    let pg = { x: h.x, y: h.y, dx: dx / l, dy: dy / l, d: 0, range: 240, speed: 7, owner: h, lv: xlLv(h, 1), mAtk: mAtk, m: b ? b.m : null, boom: !!b, done: false };
     if (!pg.m) pg.m = undefined;
     h.xlPage = pg; xlPages.push(pg);
 }
@@ -5719,7 +5718,9 @@ function xlCastS2(h, dx, dy, customDist, mAtk) {
     let cds = xlCds(h), z = h.xlZone;
     let dist = Math.min(typeof customDist === 'number' ? customDist : 240, 240);
     let tx = h.x + dx * dist, ty = h.y + dy * dist;
-    if (z && z.left > 0) {   // 魔法陣存在期間再按：移動到新位置，沿途對敵人各造成一次傷害
+    if (z && z.left > 0) {   // 魔法陣存在期間再按：移動到新位置，沿途對敵人各造成一次傷害（最多使用 3 次）
+        if (z.uses >= 3) return;
+        z.uses++;
         let ox = z.x, oy = z.y, hit = new Set(), lv = xlLv(h, 2);
         entities.forEach(e => {
             if (!e.alive || e.team === h.team || e instanceof Building || e.isUntargetable || hit.has(e)) return;
@@ -5730,12 +5731,13 @@ function xlCastS2(h, dx, dy, customDist, mAtk) {
             }
         });
         z.x = tx; z.y = ty;
+        if (z.uses >= 3) z.left = 0;   // 用完 3 次：魔法陣消失並進入冷卻
         return;
     }
     if (cds[2] > 0) return;
     cds[2] = 0;
     let lv = xlLv(h, 2), b = xlTakeBoom(h);
-    z = { x: tx, y: ty, r: 180, left: 4, tick: 0.5, entered: new Set(), owner: h, lv: lv, mAtk: mAtk };
+    z = { x: tx, y: ty, r: 120, left: 9999, uses: 1, tick: 0.5, entered: new Set(), owner: h, lv: lv, mAtk: mAtk };
     h.xlZone = z; xlZones.push(z);
     if (b) xlBoom(h, tx, ty, lv, mAtk, b.m);
 }
@@ -5752,9 +5754,9 @@ function xlCastS3(h, dx, dy, customDist, mAtk) {
         cds[3] = 0;
         let dist = Math.min(typeof customDist === 'number' ? customDist : 240, 240), lv = xlLv(h, 3);
         u = h.xlUlt = { x: h.x + dx * dist, y: h.y + dy * dist, next: 2, t: 5, busy: false, h1: false, h2: false, lv: lv, mAtk: mAtk };
-        skillEffects.push({ x: u.x, y: u.y, life: 0.4, size: 150, color: 'rgba(165, 180, 252, 0.5)', team: h.team });
+        skillEffects.push({ x: u.x, y: u.y, life: 0.4, size: 120, color: 'rgba(165, 180, 252, 0.5)', team: h.team });
         let gained = false;
-        zxEnemyList(h.team, u.x, u.y, 150).forEach(e => {
+        zxEnemyList(h.team, u.x, u.y, 120).forEach(e => {
             xlDeal(h, e, 300 + (lv - 1) * 50 + mAtk * 0.6);
             if (e instanceof Hero) { u.h1 = true; if (!gained) { gained = true; xlGainRes(h); } }
         });
@@ -5797,9 +5799,9 @@ function xlCastS3(h, dx, dy, customDist, mAtk) {
 }
 function xlAimCfg(h, id) {
     if (id === 1) return { type: 'direction', range: 240, width: 40 };
-    if (id === 2) return { type: 'position', range: 240, circleRadius: 180 };
+    if (id === 2) return { type: 'position', range: 240, circleRadius: 120 };
     let u = h.xlUlt;
-    if (!u) return { type: 'position', range: 240, circleRadius: 150 };
+    if (!u) return { type: 'position', range: 240, circleRadius: 120 };
     return { type: 'range', range: 150 };
 }
 function xlWorldTick() {
@@ -5810,7 +5812,7 @@ function xlWorldTick() {
         if ((e.xlResT || 0) > 0) { e.xlResT -= dt; if (e.xlResT <= 0) { e.xlRes = 0; e.xlResT = 0; } }   // 共鳴持續 6 秒
         let u = e.xlUlt;
         if (u) {
-            skillEffects.push({ x: u.x, y: u.y, life: 0.1, size: 150, color: 'rgba(165, 180, 252, 0.18)', team: e.team });
+            skillEffects.push({ x: u.x, y: u.y, life: 0.1, size: 120, color: 'rgba(165, 180, 252, 0.18)', team: e.team });
             if (!u.busy) { u.t -= dt; if (u.t <= 0) xlEndUlt(e); }
         }
     });
@@ -5823,21 +5825,22 @@ function xlWorldTick() {
         for (const z of xlZones) {   // 命中魔法陣：連鎖效果
             if (z.owner === h && z.left > 0 && Math.hypot(pg.x - z.x, pg.y - z.y) <= z.r) {
                 xlZoneChain(z, pg);
-                xlPageExplode(pg, 130);
+                xlPageExplode(pg, 90);
                 return false;
             }
         }
         for (const e of entities) {
             if (!e.alive || e.team === h.team || e instanceof Building || e.isUntargetable || e.suStealth) continue;
-            if (Math.hypot(e.x - pg.x, e.y - pg.y) <= e.radius + 12) { xlPageExplode(pg, 130); return false; }
+            if (Math.hypot(e.x - pg.x, e.y - pg.y) <= e.radius + 12) { xlPageExplode(pg, 90); return false; }
         }
-        if (pg.d >= pg.range) { pg.done = true; h.xlPage = null; xlCds(h)[1] = xlFullCd(h, 1); if (h === getHumanPlayer()) updateSkillUI(); return false; }
+        if (pg.d >= pg.range) { pg.done = true; h.xlPage = null; return false; }
         return true;
     });
     xlZones = xlZones.filter(z => {
         let h = z.owner;
         if (!h.alive) { h.xlZone = null; return false; }
-        z.left -= dt; z.tick -= dt;
+        z.tick -= dt;
+        if (Math.hypot(h.x - z.x, h.y - z.y) > 480) z.left = 0;   // 離開法陣 480 距離：技能直接進入冷卻
         skillEffects.push({ x: z.x, y: z.y, life: 0.1, size: z.r, color: 'rgba(165, 180, 252, 0.25)', team: h.team });
         if (z.left > 0) {
             let inside = zxEnemyList(h.team, z.x, z.y, z.r);
@@ -5939,7 +5942,9 @@ function yhCastS2(h, dx, dy, pAtk) {
     let cds = yhCds(h), c = h.yhClone, lv = yhLv(h, 2);
     if (!c && cds[2] > 0) return;
     yhBreakStealth(h);
-    if (c) {   // 再次施放：與影分身交換位置（過程中無法被指定）
+    if (c) {   // 再次施放：與影分身交換位置，並在原本的位置放下新的分身（最多使用 3 次）
+        if (c.uses >= 3) return;
+        c.uses++; c.t = 4;
         let ox = h.x, oy = h.y; h.x = c.x; h.y = c.y; c.x = ox; c.y = oy;
         h.isUntargetable = true; setTimeout(() => { h.isUntargetable = false; }, 300);
         entities.forEach(e => {
@@ -5952,7 +5957,7 @@ function yhCastS2(h, dx, dy, pAtk) {
     cds[2] = yhFullCd(h, 2);
     zxFire(h, { dx: dx, dy: dy, speed: 18, range: 200, width: 30, color: 'rgba(148, 163, 184, 0.95)', onHit: (a, e) => {
         yhDeal(h, e, 300 + (lv - 1) * 40 + pAtk * 0.8);
-        h.yhClone = { x: e.x, y: e.y, t: 4, lv: lv, pAtk: pAtk };   // 命中後留下 4 秒影分身
+        h.yhClone = { x: e.x, y: e.y, t: 4, lv: lv, pAtk: pAtk, uses: 1 };   // 命中後留下 4 秒影分身
         cds[2] = 0;
         return true;
     } });
@@ -6011,7 +6016,7 @@ function yhWorldTick() {
             if (c.t <= 0) {   // 影分身消失：周圍敵人受到傷害
                 e.yhClone = null; yhCds(e)[2] = yhFullCd(e, 2);
                 skillEffects.push({ x: c.x, y: c.y, life: 0.35, size: 150, color: 'rgba(148, 163, 184, 0.45)', team: e.team });
-                zxEnemyList(e.team, c.x, c.y, 150).forEach(t => yhDeal(e, t, 200 + (c.lv - 1) * 30 + c.pAtk * 0.5));
+                zxEnemyList(e.team, c.x, c.y, 150).forEach(t => { yhDeal(e, t, 200 + (c.lv - 1) * 30 + c.pAtk * 0.5); if (t.applyStun) t.applyStun(0.8); });   // 傷害 + 0.8 秒暈眩
                 if (e === getHumanPlayer()) updateSkillUI();
             }
         }
@@ -8538,14 +8543,14 @@ function updateStatusBuffBar() {
     if (player.heroKey === 'yingren') {
         if (player.yhStealth) items.push({ name: '隱匿（攻擊或施法會解除）', icon: '隱匿', timer: Math.max(0, player.yhStealth.t), border: '#64748b', color: '#cbd5e1' });
         if (player.yhS1) items.push({ name: '瞬影斬·第二段', icon: '一技', timer: Math.max(0, player.yhS1.t), border: '#94a3b8', color: '#e2e8f0' });
-        if (player.yhClone) items.push({ name: '影分身（再按交換）', icon: '分身', timer: Math.max(0, player.yhClone.t), border: '#64748b', color: '#cbd5e1' });
+        if (player.yhClone) items.push({ name: `影分身（再按交換，已用 ${player.yhClone.uses}/3 次）`, icon: '分身', timer: Math.max(0, player.yhClone.t), border: '#64748b', color: '#cbd5e1' });
         if (player.yhUlt) items.push({ name: '終影·第二段', icon: '大招', timer: Math.max(0, player.yhUlt.t), border: '#f59e0b', color: '#fde68a' });
         if ((player.yhSpdT || 0) > 0) items.push({ name: '引爆加速 +30%', icon: '加速', timer: player.yhSpdT, border: '#22c55e', color: '#86efac' });
     }
     if (player.heroKey === 'xinglu') {
         if ((player.xlRes || 0) > 0) items.push({ name: `共鳴 ${player.xlRes}層（魔傷 +${player.xlRes * 5}%）`, icon: '共鳴', timer: Math.max(0, player.xlResT || 0), border: '#818cf8', color: '#c7d2fe' });
-        if (player.xlPage) items.push({ name: '書頁飛行中（再按提前引爆）', icon: '書頁', timer: 0, border: '#a78bfa', color: '#ddd6fe' });
-        if (player.xlZone) items.push({ name: '魔法陣（再按可移動）', icon: '法陣', timer: Math.max(0, player.xlZone.left), border: '#6366f1', color: '#c7d2fe' });
+        if (player.xlPage) items.push({ name: '書頁飛行中', icon: '書頁', timer: 0, border: '#a78bfa', color: '#ddd6fe' });
+        if (player.xlZone) items.push({ name: `魔法陣（已用 ${player.xlZone.uses}/3 次，用完或離開 480 距離消失）`, icon: '法陣', timer: 0, border: '#6366f1', color: '#c7d2fe' });
         if (player.xlUlt) items.push({ name: `星辰崩解·等待第${player.xlUlt.next}階段`, icon: '大招', timer: Math.max(0, player.xlUlt.t), border: '#f59e0b', color: '#fde68a' });
     }
     if (player.heroKey === 'ligang') {
