@@ -1814,6 +1814,11 @@ const HERO_DB = {
         atk: 160, atkGrowth: 12, atkInterval: 0.8, atkRecovery: 0.35, range: 60,
         skillConfig: { 1: { type: 'direction', range: 60, width: 110 }, 2: { type: 'direction', range: 150, width: 60 }, 3: { type: 'position', range: 240, circleRadius: 180 } }
     },
+    'xinglu': {
+        name: '星律', type: '法師 / 魔典共鳴', role: 'mage', baseHp: 5000, hpGrowth: 200,
+        atk: 150, atkGrowth: 10, atkInterval: 0.7, atkRecovery: 0.25, range: 150,
+        skillConfig: { 1: { type: 'direction', range: 240, width: 40 }, 2: { type: 'position', range: 240, circleRadius: 180 }, 3: { type: 'position', range: 240, circleRadius: 150 } }
+    },
     'ligang': {
         name: '李岡', type: '刺客 / 法球標記', role: 'assassin', baseHp: 5600, hpGrowth: 200,
         atk: 120, atkGrowth: 15, atkInterval: 0.6, atkRecovery: 0.2, range: 60,
@@ -2473,6 +2478,8 @@ document.querySelectorAll('.skill-btn').forEach(btn => {
             cfg = player.dxUlt ? { type: 'range', range: 0 } : { type: 'position', range: 240, circleRadius: 75 };
         } else if (player.heroKey === 'darxi' && skillId === 2) {
             cfg = { type: 'position', range: 240, circleRadius: player.dxEnh2 ? 100 : 75 };
+        } else if (player.heroKey === 'xinglu') {
+            cfg = xlAimCfg(player, skillId);
         } else if (player.heroKey === 'zhuxing') {
             cfg = zxAimCfg(player, skillId);
         } else if (player.heroKey === 'duanyue' && skillId === 3) {
@@ -4948,6 +4955,7 @@ function getAttackRangeOf(player) {
 function getHeroPassiveBarInfo(h) {
     if (!(h instanceof Hero)) return null;
     if (h.heroKey === 'darxi') { let full = !!(h.dxEnh1 || h.dxEnh2); return { ratio: full ? 1 : (h.dxEnergy || 0) / 10, segments: 10, color: '#a855f7', label: full ? '能量 10/10（強化中）' : `能量 ${h.dxEnergy || 0}/10` }; }
+    if (h.heroKey === 'xinglu') return { ratio: (h.xlRes || 0) / 3, segments: 3, color: '#a5b4fc', label: `共鳴 ${h.xlRes || 0}/3` };
     if (h.heroKey === 'ligang') return { ratio: (h.lgCharges || 0) / lgMaxCharges(h), segments: lgMaxCharges(h), color: '#c084fc', label: `大招存能 ${h.lgCharges || 0}/${lgMaxCharges(h)}` };
     if (h.heroKey === 'zhuxing') return { ratio: (h.zxString || 0) / 2, segments: 2, color: '#7dd3fc', label: `${h.zxStance === 'near' ? '近月' : '遠月'} · 弦力 ${h.zxString || 0}/2` };
     if (h.heroKey === 'kegelus') return { ratio: (h.kgStacks || 0) / 6, segments: 6, color: '#38bdf8', label: `連擊 ${h.kgStacks || 0}/6` };
@@ -5619,6 +5627,222 @@ function lgWorldTick() {
             if (e.applyStun) e.applyStun(0.2);
         });
         skillEffects.push({ x: z.x, y: z.y, life: 0.3, size: z.r, color: 'rgba(192, 132, 252, 0.5)', team: h.team });
+        return false;
+    });
+}
+
+
+// ================= 星律（魔典共鳴） =================
+let xlPages = [], xlZones = [];
+function xlCds(h) { return h.isPlayer ? skillCooldowns : h.aiCds; }
+function xlLv(h, id) { return (h.isPlayer ? skillLevels[id] : (h.aiLvls ? h.aiLvls[id] : 1)) || 1; }
+function xlFullCd(h, id) {
+    let lv = xlLv(h, id), cdr = 1 - (h.equipBonuses.cdr || 0);
+    if (id === 1) return Math.max(2, 7 - (lv - 1) * 0.4) * cdr;
+    if (id === 2) return Math.max(3, 11 - (lv - 1) * 0.6) * cdr;
+    return Math.max(10, 38 - (lv - 1) * 4) * cdr;
+}
+function xlMult(h) { return 1 + 0.05 * (h.xlRes || 0); }   // 每層共鳴 +5% 魔法傷害
+function xlGainRes(h) {
+    h.xlRes = Math.min(3, (h.xlRes || 0) + 1); h.xlResT = 6;
+    damageTexts.push({ x: h.x, y: h.y - 62, value: `共鳴 ${h.xlRes}`, color: '#a5b4fc', life: 0.8 });
+}
+function xlSlow(e, f, sec) { if (!(e instanceof Hero)) return; e.isSlowed = true; e.slowFactor = f; setTimeout(() => { if (e) e.isSlowed = false; }, sec * 1000); }
+function xlDeal(h, e, dmg, o) {
+    o = o || {};
+    let d = calcRandomDmg(dmg * (o.m || xlMult(h)));
+    e.takeDamage(d, h.team, 'magical', h);
+    applyEquipmentSkillHitBonus(h, e);
+    damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#a78bfa', life: 0.8 });
+    if (o.slow) xlSlow(e, o.slow[0], o.slow[1]);
+    if (o.stun && e.applyStun) e.applyStun(o.stun);
+    return d;
+}
+function xlTakeBoom(h) {   // 3 層共鳴：下一次一、二技能產生額外爆炸，並清除全部共鳴
+    if ((h.xlRes || 0) >= 3) { h.xlRes = 0; h.xlResT = 0; return { m: 1.15 }; }
+    return null;
+}
+function xlBoom(h, x, y, lv, mAtk, m) {
+    skillEffects.push({ x: x, y: y, life: 0.35, size: 120, color: 'rgba(165, 180, 252, 0.45)', team: h.team });
+    zxEnemyList(h.team, x, y, 120).forEach(e => xlDeal(h, e, 250 + (lv - 1) * 30 + mAtk * 0.5, { m: m }));
+}
+function xlSegDist(px, py, ax, ay, bx, by) {
+    let vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy;
+    let t = l2 ? Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / l2)) : 0;
+    return Math.hypot(px - (ax + vx * t), py - (ay + vy * t));
+}
+// ---- 一技能 ----
+function xlPageExplode(pg, r) {
+    if (pg.done) return; pg.done = true;
+    let h = pg.owner; h.xlPage = null; xlCds(h)[1] = xlFullCd(h, 1);
+    skillEffects.push({ x: pg.x, y: pg.y, life: 0.35, size: r, color: 'rgba(165, 180, 252, 0.45)', team: h.team });
+    let gained = false;
+    zxEnemyList(h.team, pg.x, pg.y, r).forEach(e => {
+        xlDeal(h, e, 400 + (pg.lv - 1) * 50 + pg.mAtk * 0.8, { m: pg.m });
+        if (e instanceof Hero && !gained) { gained = true; xlGainRes(h); }
+    });
+    if (pg.boom) xlBoom(h, pg.x, pg.y, pg.lv, pg.mAtk, pg.m);
+    if (h === getHumanPlayer()) updateSkillUI();
+}
+function xlCastS1(h, dx, dy, mAtk) {
+    let cds = xlCds(h);
+    if (h.xlPage) { xlPageExplode(h.xlPage, 170); return; }   // 飛行中再按：提前引爆（範圍 170）
+    if (cds[1] > 0) return;
+    cds[1] = 0;
+    let b = xlTakeBoom(h), l = Math.hypot(dx, dy) || 1;
+    let pg = { x: h.x, y: h.y, dx: dx / l, dy: dy / l, d: 0, range: 240, speed: 12, owner: h, lv: xlLv(h, 1), mAtk: mAtk, m: b ? b.m : null, boom: !!b, done: false };
+    if (!pg.m) pg.m = undefined;
+    h.xlPage = pg; xlPages.push(pg);
+}
+function xlZoneChain(z, pg) {   // 書頁命中魔法陣：牽引 + 額外傷害，魔法陣爆炸後消失
+    let h = z.owner;
+    zxEnemyList(h.team, z.x, z.y, z.r).forEach(e => {
+        let vx = z.x - e.x, vy = z.y - e.y, l = Math.hypot(vx, vy);
+        if (l > 1) { let m = Math.min(60, l); e.x += vx / l * m; e.y += vy / l * m; }
+        xlDeal(h, e, 200 + (pg.lv - 1) * 30 + pg.mAtk * 0.4, { m: pg.m });
+    });
+    skillEffects.push({ x: z.x, y: z.y, life: 0.4, size: z.r, color: 'rgba(165, 180, 252, 0.55)', team: h.team });
+    zxEnemyList(h.team, z.x, z.y, z.r).forEach(e => xlDeal(h, e, 350 + (z.lv - 1) * 50 + z.mAtk * 0.7, { m: pg.m }));
+    z.left = 0;
+}
+// ---- 二技能 ----
+function xlCastS2(h, dx, dy, customDist, mAtk) {
+    let cds = xlCds(h), z = h.xlZone;
+    let dist = Math.min(typeof customDist === 'number' ? customDist : 240, 240);
+    let tx = h.x + dx * dist, ty = h.y + dy * dist;
+    if (z && z.left > 0) {   // 魔法陣存在期間再按：移動到新位置，沿途對敵人各造成一次傷害
+        let ox = z.x, oy = z.y, hit = new Set(), lv = xlLv(h, 2);
+        entities.forEach(e => {
+            if (!e.alive || e.team === h.team || e instanceof Building || e.isUntargetable || hit.has(e)) return;
+            if (xlSegDist(e.x, e.y, ox, oy, tx, ty) <= z.r + e.radius) {
+                hit.add(e);
+                xlDeal(h, e, 250 + (lv - 1) * 30 + mAtk * 0.5);
+                if (e instanceof Hero) xlGainRes(h);
+            }
+        });
+        z.x = tx; z.y = ty;
+        return;
+    }
+    if (cds[2] > 0) return;
+    cds[2] = 0;
+    let lv = xlLv(h, 2), b = xlTakeBoom(h);
+    z = { x: tx, y: ty, r: 180, left: 4, tick: 0.5, entered: new Set(), owner: h, lv: lv, mAtk: mAtk };
+    h.xlZone = z; xlZones.push(z);
+    if (b) xlBoom(h, tx, ty, lv, mAtk, b.m);
+}
+// ---- 三技能 ----
+function xlEndUlt(h) {
+    if (!h.xlUlt) return;
+    h.xlUlt = null; xlCds(h)[3] = xlFullCd(h, 3);
+    if (h === getHumanPlayer()) updateSkillUI();
+}
+function xlCastS3(h, dx, dy, customDist, mAtk) {
+    let cds = xlCds(h), u = h.xlUlt;
+    if (!u) {   // 第一階段：星辰標記
+        if (cds[3] > 0) return;
+        cds[3] = 0;
+        let dist = Math.min(typeof customDist === 'number' ? customDist : 240, 240), lv = xlLv(h, 3);
+        u = h.xlUlt = { x: h.x + dx * dist, y: h.y + dy * dist, next: 2, t: 5, busy: false, h1: false, h2: false, lv: lv, mAtk: mAtk };
+        skillEffects.push({ x: u.x, y: u.y, life: 0.4, size: 150, color: 'rgba(165, 180, 252, 0.5)', team: h.team });
+        let gained = false;
+        zxEnemyList(h.team, u.x, u.y, 150).forEach(e => {
+            xlDeal(h, e, 300 + (lv - 1) * 50 + mAtk * 0.6);
+            if (e instanceof Hero) { u.h1 = true; if (!gained) { gained = true; xlGainRes(h); } }
+        });
+        return;
+    }
+    if (u.busy) return;
+    let lv = u.lv, mA = u.mAtk;
+    if (u.next === 2) {   // 第二階段：三道書頁依序攻擊標記區域
+        u.busy = true;
+        for (let i = 0; i < 3; i++) {
+            setTimeout(() => {
+                if (!isRunning || !h.alive || h.xlUlt !== u) return;
+                skillEffects.push({ x: u.x, y: u.y, life: 0.3, size: 120, color: 'rgba(165, 180, 252, 0.5)', team: h.team });
+                zxEnemyList(h.team, u.x, u.y, 120).forEach(e => {
+                    xlDeal(h, e, 200 + (lv - 1) * 30 + mA * 0.4, { slow: e instanceof Hero ? [0.2, 1] : null });
+                    if (e instanceof Hero) { u.h2 = true; if (!u.g2) { u.g2 = true; xlGainRes(h); } }
+                });
+                if (i === 2) { u.next = 3; u.t = 5; u.busy = false; damageTexts.push({ x: h.x, y: h.y - 60, value: '第三階段解鎖', color: '#a5b4fc', life: 1.0 }); }
+            }, i * 500);
+        }
+    } else if (u.next === 3) {   // 第三階段：星辰崩解
+        let heroNear = zxEnemyList(h.team, u.x, u.y, 280).some(e => e instanceof Hero);
+        let full = u.h1 && u.h2 && heroNear, R = full ? 280 : 240;
+        let base = (800 + (lv - 1) * 120 + mA * 1.5) * (full ? 1.2 : 1), hitHero = false;
+        skillEffects.push({ x: u.x, y: u.y, life: 0.5, size: R, color: 'rgba(165, 180, 252, 0.5)', team: h.team });
+        zxEnemyList(h.team, u.x, u.y, R).forEach(e => {
+            let center = Math.hypot(e.x - u.x, e.y - u.y) <= 120 + e.radius;
+            xlDeal(h, e, base * (center ? 1 : 0.7), { stun: e instanceof Hero ? 0.75 : 0 });
+            if (e instanceof Hero) hitHero = true;
+        });
+        if (hitHero) xlGainRes(h);
+        if (full && hitHero) {   // 完整連鎖：恢復一、二技能 50% 冷卻
+            let c = xlCds(h);
+            c[1] = Math.max(0, c[1] - xlFullCd(h, 1) * 0.5);
+            c[2] = Math.max(0, c[2] - xlFullCd(h, 2) * 0.5);
+            damageTexts.push({ x: h.x, y: h.y - 60, value: '完整連鎖！', color: '#fde68a', life: 1.0 });
+        }
+        xlEndUlt(h);
+    }
+}
+function xlAimCfg(h, id) {
+    if (id === 1) return { type: 'direction', range: 240, width: 40 };
+    if (id === 2) return { type: 'position', range: 240, circleRadius: 180 };
+    let u = h.xlUlt;
+    if (!u) return { type: 'position', range: 240, circleRadius: 150 };
+    return { type: 'range', range: 150 };
+}
+function xlWorldTick() {
+    const dt = 1 / 60;
+    entities.forEach(e => {
+        if (!(e instanceof Hero) || e.heroKey !== 'xinglu') return;
+        if (!e.alive) { e.xlRes = 0; e.xlPage = null; e.xlZone = null; e.xlUlt = null; return; }
+        if ((e.xlResT || 0) > 0) { e.xlResT -= dt; if (e.xlResT <= 0) { e.xlRes = 0; e.xlResT = 0; } }   // 共鳴持續 6 秒
+        let u = e.xlUlt;
+        if (u) {
+            skillEffects.push({ x: u.x, y: u.y, life: 0.1, size: 150, color: 'rgba(165, 180, 252, 0.18)', team: e.team });
+            if (!u.busy) { u.t -= dt; if (u.t <= 0) xlEndUlt(e); }
+        }
+    });
+    xlPages = xlPages.filter(pg => {
+        let h = pg.owner;
+        if (pg.done) return false;
+        if (!h.alive) { pg.done = true; h.xlPage = null; return false; }
+        pg.x += pg.dx * pg.speed; pg.y += pg.dy * pg.speed; pg.d += pg.speed;
+        skillEffects.push({ x: pg.x, y: pg.y, life: 0.12, size: 12, color: 'rgba(224, 231, 255, 0.95)', team: h.team });
+        for (const z of xlZones) {   // 命中魔法陣：連鎖效果
+            if (z.owner === h && z.left > 0 && Math.hypot(pg.x - z.x, pg.y - z.y) <= z.r) {
+                xlZoneChain(z, pg);
+                xlPageExplode(pg, 130);
+                return false;
+            }
+        }
+        for (const e of entities) {
+            if (!e.alive || e.team === h.team || e instanceof Building || e.isUntargetable || e.suStealth) continue;
+            if (Math.hypot(e.x - pg.x, e.y - pg.y) <= e.radius + 12) { xlPageExplode(pg, 130); return false; }
+        }
+        if (pg.d >= pg.range) { pg.done = true; h.xlPage = null; xlCds(h)[1] = xlFullCd(h, 1); if (h === getHumanPlayer()) updateSkillUI(); return false; }
+        return true;
+    });
+    xlZones = xlZones.filter(z => {
+        let h = z.owner;
+        if (!h.alive) { h.xlZone = null; return false; }
+        z.left -= dt; z.tick -= dt;
+        skillEffects.push({ x: z.x, y: z.y, life: 0.1, size: z.r, color: 'rgba(165, 180, 252, 0.25)', team: h.team });
+        if (z.left > 0) {
+            let inside = zxEnemyList(h.team, z.x, z.y, z.r);
+            inside.forEach(e => {   // 第一次進入：額外傷害 + 減速 30% 1 秒
+                if (z.entered.has(e)) return;
+                z.entered.add(e);
+                xlDeal(h, e, 200 + (z.lv - 1) * 30 + z.mAtk * 0.4, { slow: [0.3, 1] });
+                if (e instanceof Hero) xlGainRes(h);
+            });
+            if (z.tick <= 0) { z.tick = 0.5; inside.forEach(e => xlDeal(h, e, 100 + (z.lv - 1) * 15 + z.mAtk * 0.25)); }
+            return true;
+        }
+        h.xlZone = null; xlCds(h)[2] = xlFullCd(h, 2);
+        if (h === getHumanPlayer()) updateSkillUI();
         return false;
     });
 }
@@ -6680,6 +6904,15 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
         }
         updateSkillUI();
         updateStatusBuffBar();
+        return;
+    }
+
+    if (heroKey === 'xinglu') {
+        let xlM = player.getFullStats().mAtk;
+        if (skillId === 1) xlCastS1(player, dirX, dirY, xlM);
+        else if (skillId === 2) xlCastS2(player, dirX, dirY, customDist, xlM);
+        else xlCastS3(player, dirX, dirY, customDist, xlM);
+        updateSkillUI();
         return;
     }
 
@@ -8105,6 +8338,12 @@ function updateStatusBuffBar() {
         if (player.dxEnh1 || player.dxEnh2) items.push({ name: `強化狀態（${player.dxEnh1 ? '1' : ''}${player.dxEnh2 ? '2' : ''}技）`, icon: '強化', timer: 0, border: '#c084fc', color: '#e9d5ff' });
         if (player.dxUlt) items.push({ name: '大招·可位移', icon: '位移', timer: Math.max(0, player.dxUlt.t), border: '#a855f7', color: '#c084fc' });
     }
+    if (player.heroKey === 'xinglu') {
+        if ((player.xlRes || 0) > 0) items.push({ name: `共鳴 ${player.xlRes}層（魔傷 +${player.xlRes * 5}%）`, icon: '共鳴', timer: Math.max(0, player.xlResT || 0), border: '#818cf8', color: '#c7d2fe' });
+        if (player.xlPage) items.push({ name: '書頁飛行中（再按提前引爆）', icon: '書頁', timer: 0, border: '#a78bfa', color: '#ddd6fe' });
+        if (player.xlZone) items.push({ name: '魔法陣（再按可移動）', icon: '法陣', timer: Math.max(0, player.xlZone.left), border: '#6366f1', color: '#c7d2fe' });
+        if (player.xlUlt) items.push({ name: `星辰崩解·等待第${player.xlUlt.next}階段`, icon: '大招', timer: Math.max(0, player.xlUlt.t), border: '#f59e0b', color: '#fde68a' });
+    }
     if (player.heroKey === 'ligang') {
         if ((player.lgLong || 0) > 0) items.push({ name: `長普攻 ${player.lgLong}發（飛向標記）`, icon: '標記', timer: 0, border: '#a855f7', color: '#e9d5ff' });
         if ((player.lgEnh || 0) > 0) items.push({ name: `強化普攻 ${player.lgEnh}發`, icon: '強普', timer: 0, border: '#c084fc', color: '#e9d5ff' });
@@ -8671,6 +8910,7 @@ function gameLoop() {
     dyWorldTick();
     zxWorldTick();
     lgWorldTick();
+    xlWorldTick();
     dxWorldTick();
     xyFoxOrbTick();
     sjWorldTick();
