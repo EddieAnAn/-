@@ -1817,7 +1817,7 @@ const HERO_DB = {
     'ligang': {
         name: '李岡', type: '刺客 / 法球標記', role: 'assassin', baseHp: 5600, hpGrowth: 200,
         atk: 120, atkGrowth: 15, atkInterval: 0.6, atkRecovery: 0.2, range: 60,
-        skillConfig: { 1: { type: 'range', range: 240 }, 2: { type: 'pointing', range: 60 }, 3: { type: 'range', range: 150 } }
+        skillConfig: { 1: { type: 'direction', range: 240, width: 30 }, 2: { type: 'pointing', range: 60 }, 3: { type: 'range', range: 150 } }
     },
     'zhuxing': {
         name: '逐星', type: '射手 / 雙月弓', role: 'shooter', baseHp: 5200, hpGrowth: 190,
@@ -4922,7 +4922,7 @@ function getAttackRangeOf(player) {
     if (player.heroKey === 'xuanying' && (player.xyEnhType || 0) > 0) attackRange = 240;
     if (player.heroKey === 'duanyue' && player.dyEnh) attackRange = 240;   // 強化普攻為長距離
     if (player.heroKey === 'zhuxing') attackRange = (player.zxStance === 'near') ? 60 : 240;
-    if (player.heroKey === 'ligang' && (player.lgEnh || 0) > 0) attackRange = 240;   // 強普為長距離   // 遠月長距離／近月短距離
+    if (player.heroKey === 'ligang' && ((player.lgEnh || 0) > 0 || (player.lgLong || 0) > 0)) attackRange = 240;   // 強普／長普攻為長距離   // 遠月長距離／近月短距離
     if (player.heroKey === 'darxi' && player.dxEnhAtk) attackRange = 280;   // 強化普攻距離 +40
     if (player.heroKey === 'sajia' && (player.sjEnh || 0) > 0) attackRange = 260;   // 強化普攻射程 +20   // 強化普攻為長距離
     if (player.heroKey === 'liliana') {
@@ -5532,54 +5532,20 @@ function lgFullCd(h, id) {
     let lv = lgLv(h, id), cdr = 1 - (h.equipBonuses.cdr || 0);
     return (id === 1 ? Math.max(3, 10 - (lv - 1) * 0.5) : Math.max(3, 9 - (lv - 1) * 0.5)) * cdr;   // 二技能冷卻原文沒寫，暫定 9（-0.5）
 }
-function lgEndChain(h) {   // 一技能連段結束：開始計算冷卻
-    if (!h.lgS) return;
-    h.lgS = null; h.lgStand = false;
-    lgCds(h)[1] = lgFullCd(h, 1);
-    if (h === getHumanPlayer()) updateSkillUI();
-}
-function lgThrow(h, dx, dy) {
-    let s = h.lgS; if (!s || s.phase !== 'aim') return;
+
+
+
+
+function lgCastS1(h, dx, dy, mAtk) {   // 一技：朝指定方向丟出法球，擊中後消失、造成傷害、標記目標並獲得一發長普攻
+    let cds = lgCds(h);
+    if (cds[1] > 0) return;
+    cds[1] = lgFullCd(h, 1);
     let l = Math.hypot(dx, dy);
     if (!l) { dx = Math.cos(h.rotation || 0); dy = Math.sin(h.rotation || 0); l = 1; }
-    s.phase = 'orb'; s.t = 3; h.lgStand = false;
-    lgOrbs.push({ x: h.x, y: h.y, dx: dx / l, dy: dy / l, d: 0, range: 240, speed: 14, owner: h, s: s });
+    let lv = lgLv(h, 1);
+    lgOrbs.push({ x: h.x, y: h.y, dx: dx / l, dy: dy / l, d: 0, range: 240, speed: 14, owner: h, dmg: 360 + (lv - 1) * 100 + mAtk * 0.8 });
 }
-function lgCastS1(h, dx, dy, mAtk) {
-    let s = h.lgS, cds = lgCds(h);
-    if (!s) {   // 第一次按下：站在原地待命，等搖桿動作才丟出法球
-        if (cds[1] > 0) return;
-        h.lgS = { phase: 'aim', t: 5, armed: false, target: null };
-        h.lgStand = true; cds[1] = 0;
-        h.setStatus('待命：推搖桿丟出法球', 5);
-        if (!h.isPlayer) lgThrow(h, dx, dy);
-        return;
-    }
-    if (s.phase === 'aim') {   // 待命中再按一次：直接朝目前方向丟
-        let jx = dx, jy = dy;
-        if (h.isPlayer) { let j = getHumanJoystick(); if (j.x || j.y) { jx = j.x; jy = j.y; } }
-        lgThrow(h, jx, jy);
-        return;
-    }
-    if (s.phase === 'marked') {   // 5 秒內再按：飛到被標記的目標身上（霸體）
-        let t = s.target;
-        if (!t || !t.alive) { lgEndChain(h); return; }
-        let lv = lgLv(h, 1);
-        s.phase = 'dash'; h.setCC('霸體', 0.6);
-        h.startDash(t.x, t.y, 45, 0.25);
-        setTimeout(() => {
-            if (!isRunning || !h.alive || h.lgS !== s) return;
-            if (t.alive) {
-                let d = calcRandomDmg(360 + (lv - 1) * 100 + mAtk * 0.8);
-                t.takeDamage(d, h.team, 'magical', h);
-                applyEquipmentSkillHitBonus(h, t);
-                damageTexts.push({ x: t.x, y: t.y - 40, value: `${Math.floor(d)}`, color: '#c084fc', life: 0.8 });
-            }
-            s.phase = 'aim'; s.t = 3; s.armed = false; s.target = null; h.lgStand = true;   // 位移完 3 秒內可再丟法球
-            h.setStatus('3 秒內推搖桿再丟法球', 3);
-        }, 280);
-    }
-}
+
 function lgCastS2(h, dx, dy, pointed, mAtk) {
     let cds = lgCds(h);
     if (cds[2] > 0) return;
@@ -5618,37 +5584,30 @@ function lgWorldTick() {
     entities.forEach(e => {
         if (!(e instanceof Hero) || e.heroKey !== 'ligang') return;
         if (e.lgCharges === undefined) { e.lgCharges = 1; e.lgProg = 0; }
-        if (!e.alive) { e.lgS = null; e.lgStand = false; e.lgEnh = 0; e.lgRedT = 0; return; }
+        if (!e.alive) { e.lgEnh = 0; e.lgRedT = 0; e.lgLong = 0; e.lgMark = null; return; }
         let mx = lgMaxCharges(e);
         if (e.lgCharges < mx) { e.lgProg += dt; if (e.lgProg >= lgInterval(e)) { e.lgProg = 0; e.lgCharges++; } } else e.lgProg = 0;
         if ((e.lgRedT || 0) > 0) e.lgRedT -= dt;
-        let s = e.lgS;
-        if (s) {
-            s.t -= dt;
-            if (s.phase === 'aim' && e.isPlayer) {
-                let j = getHumanJoystick();
-                if (!j.x && !j.y) s.armed = true;
-                else if (s.armed) lgThrow(e, j.x, j.y);
-            }
-            if (s.t <= 0 && (s.phase === 'aim' || s.phase === 'marked')) lgEndChain(e);
-        }
+        if (e.lgMark && !e.lgMark.alive) e.lgMark = null;
     });
     lgOrbs = lgOrbs.filter(o => {
         let h = o.owner;
-        if (!h.alive || h.lgS !== o.s) return false;
+        if (!h.alive) return false;
         o.x += o.dx * o.speed; o.y += o.dy * o.speed; o.d += o.speed;
         skillEffects.push({ x: o.x, y: o.y, life: 0.12, size: 11, color: 'rgba(192, 132, 252, 0.95)', team: h.team });
         for (const e of entities) {
             if (!e.alive || e.team === h.team || e instanceof Building || e.isUntargetable || e.suStealth) continue;
             if (Math.hypot(e.x - o.x, e.y - o.y) > e.radius + 12) continue;
-            o.s.phase = 'marked'; o.s.target = e; o.s.t = 5;
-            let c = lgCds(h); c[1] = 0; c[2] = 0;   // 擊中：標記目標，刷新一、二技能
-            damageTexts.push({ x: e.x, y: e.y - 50, value: '標記！', color: '#e9d5ff', life: 0.9 });
+            let d = calcRandomDmg(o.dmg);   // 擊中：法球消失、造成傷害
+            e.takeDamage(d, h.team, 'magical', h);
+            applyEquipmentSkillHitBonus(h, e);
+            damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#c084fc', life: 0.8 });
+            h.lgMark = e; h.lgLong = (h.lgLong || 0) + 1;   // 標記目標 + 獲得一發長普攻（可與大招強普疊加）
+            damageTexts.push({ x: e.x, y: e.y - 56, value: '標記！', color: '#e9d5ff', life: 0.9 });
             if (h === getHumanPlayer()) updateSkillUI();
             return false;
         }
-        if (o.d >= o.range) { lgEndChain(h); return false; }
-        return true;
+        return o.d < o.range;
     });
     lgZones = lgZones.filter(z => {
         z.left -= dt;
@@ -5713,6 +5672,11 @@ function performAttackAs(player, mode = 'normal') {
         }
     });
 
+    if (player.heroKey === 'ligang' && (player.lgLong || 0) > 0) {   // 優先鎖定被標記的目標（鎖定距離 480）
+        let mk = player.lgMark;
+        if (mk && mk.alive && mk.team !== player.team && !mk.isUntargetable && !mk.suStealth && Math.hypot(mk.x - player.x, mk.y - player.y) <= 480 + mk.radius) nearestTarget = mk;
+    }
+
     if (nearestTarget) {
         player.outOfCombatTimer = 0; 
         let equipAtkSpeedMult = atkSpeedMultOf(player);
@@ -5745,6 +5709,37 @@ function performAttackAs(player, mode = 'normal') {
             applyEquipmentBasicAttackBonus(player, nearestTarget, pAtkVal);
             damageTexts.push({ x: nearestTarget.x, y: nearestTarget.y - 35, value: `${Math.floor(totalDmg)}`, color: '#00e676', life: 0.8 });
             attackEffects.push({ x: nearestTarget.x, y: nearestTarget.y, life: 0.3, radius: 25, color: '#00e676' });
+            return;
+        }
+
+        if (player.heroKey === 'ligang' && (player.lgLong || 0) > 0) {   // 一技長普攻：飛到被標記的目標身上，造成 500（+120）魔法傷害，刷新一、二技
+            player.lgLong--;
+            let mk = player.lgMark, lm = atkSpeedMultOf(player);
+            player.atkCooldown = Math.round(currentInterval * lm * 60);
+            player.attackLockTimer = Math.round((player.heroData.atkRecovery || 0.2) * lm * 60);
+            if (player.lgLong <= 0) player.lgMark = null;
+            if (mk && nearestTarget === mk) {
+                let lv = lgLv(player, 1), me = player, tg = mk, lgM2 = player.getFullStats().mAtk;
+                me.startDash(tg.x, tg.y, 45, 0.2);
+                setTimeout(() => {
+                    if (!isRunning || !me.alive) return;
+                    if (tg.alive) {
+                        let d = calcRandomDmg(500 + (lv - 1) * 120 + lgM2 * 0.8);   // +80% 魔法攻擊
+                        tg.takeDamage(d, me.team, 'magical', me);
+                        damageTexts.push({ x: tg.x, y: tg.y - 40, value: `${Math.floor(d)}`, color: '#c084fc', life: 0.8 });
+                        applyEquipmentBasicAttackBonus(me, tg, pAtkVal);
+                    }
+                    let c = lgCds(me); c[1] = 0; c[2] = 0;   // 有飛到敵人：刷新一、二技能
+                    damageTexts.push({ x: me.x, y: me.y - 60, value: '一二技刷新', color: '#e9d5ff', life: 0.9 });
+                    if (me === getHumanPlayer()) updateSkillUI();
+                }, 230);
+            } else {   // 標記目標已離開：照原本的普攻邏輯
+                let d = calcRandomDmg(rawFinalAtk);
+                nearestTarget.takeDamage(d, player.team, 'physical', player);
+                damageTexts.push({ x: nearestTarget.x, y: nearestTarget.y - 35, value: `${Math.floor(d)}`, color: '#facc15', life: 0.8 });
+                applyEquipmentBasicAttackBonus(player, nearestTarget, pAtkVal);
+            }
+            if (player === getHumanPlayer()) updateSkillUI();
             return;
         }
 
@@ -5888,7 +5883,7 @@ function performAttackAs(player, mode = 'normal') {
             player.sjAtkCnt = (player.sjAtkCnt || 0) + 1;   // 每普攻 3 次得到一發強化普攻
             if (player.sjAtkCnt >= 3) { player.sjAtkCnt = 0; sjAddEnh(player, 1); }
         }
-        if (player.equipBonuses && player.equipBonuses.hasSageDomain) player.sageStacks = Math.min(10, (player.sageStacks || 0) + 1); player.sageStackT = 5;   // 賢者領域：每次普攻 +1 層（持續 5 秒）
+        if (player.equipBonuses && player.equipBonuses.hasSageDomain) { player.sageStacks = Math.min(10, (player.sageStacks || 0) + 1); player.sageStackT = 5; }   // 賢者領域：每次普攻 +1 層（持續 5 秒）
         if (player.heroKey === 'darxi') {
             dxGain(player, 1);   // 普攻擊中敵人 +1 能量
             if (player.dxEnhAtk) {   // 一技給的強化普攻：額外 150% 魔攻的魔法傷害，並減速 10% 1 秒
@@ -6217,13 +6212,13 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
     if (player.isCastingAction && !(player.heroKey === 'bull' && skillId === 1 && player.bullUltActive)) return;
     if (skillLevels[skillId] === 0 && !(player.heroKey === 'ligang' && skillId === 3)) return;
 
-    if (skillId === 3) {
+    if (skillId === 3 && player.heroKey !== 'ligang') {   // 李岡：大招一等就有，不受等級門檻限制
         let currentLvl = skillLevels[3];
         let requiredLevel = (currentLvl === 1) ? 4 : (currentLvl === 2 ? 8 : 12);
         if (player.level < requiredLevel) return;
     }
 
-    if (player.equipBonuses && player.equipBonuses.hasSageDomain) player.sageStacks = Math.min(10, (player.sageStacks || 0) + 1); player.sageStackT = 5;   // 賢者領域：每次技能 +1 層（持續 5 秒）
+    if (player.equipBonuses && player.equipBonuses.hasSageDomain) { player.sageStacks = Math.min(10, (player.sageStacks || 0) + 1); player.sageStackT = 5; }   // 賢者領域：每次技能 +1 層（持續 5 秒）
     let sLv = skillLevels[skillId] || 1;
     let heroKey = player.heroKey;
     let cdrMult = 1 - (player.equipBonuses.cdr || 0);
@@ -8111,8 +8106,7 @@ function updateStatusBuffBar() {
         if (player.dxUlt) items.push({ name: '大招·可位移', icon: '位移', timer: Math.max(0, player.dxUlt.t), border: '#a855f7', color: '#c084fc' });
     }
     if (player.heroKey === 'ligang') {
-        if (player.lgS && player.lgS.phase === 'marked') items.push({ name: '法球標記（再按一技飛過去）', icon: '標記', timer: Math.max(0, player.lgS.t), border: '#a855f7', color: '#e9d5ff' });
-        if (player.lgS && player.lgS.phase === 'aim') items.push({ name: '待命：推搖桿丟法球', icon: '待命', timer: Math.max(0, player.lgS.t), border: '#a855f7', color: '#e9d5ff' });
+        if ((player.lgLong || 0) > 0) items.push({ name: `長普攻 ${player.lgLong}發（飛向標記）`, icon: '標記', timer: 0, border: '#a855f7', color: '#e9d5ff' });
         if ((player.lgEnh || 0) > 0) items.push({ name: `強化普攻 ${player.lgEnh}發`, icon: '強普', timer: 0, border: '#c084fc', color: '#e9d5ff' });
     }
     if (player.heroKey === 'zhuxing') {
