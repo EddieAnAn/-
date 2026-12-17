@@ -1845,8 +1845,8 @@ const HERO_DB = {
     },
     'yingren': {
         name: '影刃', type: '刺客 / 殘影印記', role: 'assassin', baseHp: 8400, hpGrowth: 300,
-        atk: 170, atkGrowth: 12, atkInterval: 0.55, atkRecovery: 0.2, range: 150,
-        skillConfig: { 1: { type: 'direction', range: 150, width: 60 }, 2: { type: 'direction', range: 200, width: 30 }, 3: { type: 'range', range: 150 } }
+        atk: 170, atkGrowth: 12, atkInterval: 0.55, atkRecovery: 0.2, range: 60,
+        skillConfig: { 1: { type: 'direction', range: 150, width: 60 }, 2: { type: 'direction', range: 240, width: 30 }, 3: { type: 'direction', range: 240, width: 40 } }
     },
     'xinglu': {
         name: '星律', type: '法師 / 魔典共鳴', role: 'mage', baseHp: 7500, hpGrowth: 300,
@@ -3451,7 +3451,7 @@ class Hero extends Entity {
 
         if (this.heroKey === 'duanyue' && (this.dyStacks || 0) > 0) { pDef += this.dyStacks * 10; mDef += this.dyStacks * 10; }
         if ((this.zxMarks || 0) > 0) pDef *= (1 - 0.02 * this.zxMarks);
-        if ((this.yhMarks || 0) > 0) pDef *= (1 - 0.05 * this.yhMarks);   // 影刃・影痕：每層 -5% 物理防禦   // 逐星・星痕：每層 -2% 物理防禦
+
         if ((this.mDefDownT || 0) > 0) mDef *= 0.9;   // 達爾西一技：破除 10% 魔法防禦
         if (this.heroKey === 'liliana' && (this.lilMAtkUntil || 0) > performance.now()) mAtk += 80;
         if (this.heroKey === 'maga') {
@@ -3616,6 +3616,7 @@ class Hero extends Entity {
         if (!killer && this.lastHeroAttacker && this.lastHeroAttacker.h.team !== this.team && gameTimeSeconds - this.lastHeroAttacker.t <= 10) killer = this.lastHeroAttacker.h;
         if (killer) killer.kills++;
         if (killer && killer.heroKey === 'kegelus') kgAddAquarium(killer, 4);   // 擊殺英雄：水族館 +4
+        if (killer && killer.heroKey === 'yingren') { yhRefreshSkills(killer); if (killer.yhUlt) killer.yhUlt.killed = true; }   // 影刃：擊殺刷新一二技，大招期間擊殺記錄返還
         let killerIsPlayer = !!(killer && killer === player);
         let assisters = [];
         if (this.recentAttackers) {
@@ -3644,6 +3645,7 @@ class Hero extends Entity {
         }
         assisters.forEach(h => h.gainExpAndGold(20, 100 + Math.round(200 / 7 * streak)));
         assisters.forEach(h => { if (h.heroKey === 'kegelus') kgAddAquarium(h, 4); });   // 助攻：水族館 +4
+        assisters.forEach(h => { if (h.heroKey === 'yingren') yhRefreshSkills(h); });   // 影刃：助攻刷新一二技
         if (killer) {
             let foes = entities.filter(e => e instanceof Hero && e.team === this.team);
             if (foes.length > 1 && foes.every(e => !e.alive)) headlines.push('ACE');
@@ -4779,7 +4781,12 @@ Hero.prototype.update = function() {
     if ((this.healSpeedT || 0) > 0) speedMult += 0.30;   // 治癒：加速 30%
     if ((this.dxSpeedT || 0) > 0) speedMult += 0.20;     // 達爾西一技：加速 20%
     if (this.heroKey === 'zhuxing' && this.zxUlt && this.zxUlt.charge) speedMult -= 0.30;
-    if (this.heroKey === 'yingren') { if ((this.yhSpdT || 0) > 0) speedMult += 0.30; if (this.yhStealth) speedMult += 0.40; }   // 天穹蓄力：移速 -30%
+    if (this.heroKey === 'yingren') {   // 新版影刃：低血量加速
+        if ((this.yhLowHpSpd || 0) > 0) speedMult += 0.20;
+        if ((this.yhCritHpSpd || 0) > 0) speedMult += 0.30;
+        if ((this.yhHuntT || 0) > 0) speedMult += 0.10;
+        if (this.yh1 && this.yh1.phase === 'buff') speedMult += 0.50;
+    }
     if (this.heroKey === 'darxi' && (this.dxEnh1 || this.dxEnh2)) speedMult += 0.20;   // 強化狀態常駐：移速 +20%
     if (this.heroKey === 'sajia' && this.sjFlight) speedMult += 0.20;   // 起飛：加速 20%
     if (this.heroKey === 'su') { if (this.suStealth) speedMult += 0.20; if ((this.suS3Timer || 0) > 0) speedMult += 0.40; }
@@ -4968,6 +4975,7 @@ function getAttackRangeOf(player) {
     if (player.heroKey === 'duanyue' && player.dyEnh) attackRange = 240;   // 強化普攻為長距離
     if (player.heroKey === 'zhuxing') attackRange = (player.zxStance === 'near') ? 60 : 240;
     if (player.heroKey === 'ligang' && ((player.lgEnh || 0) > 0 || (player.lgLong || 0) > 0)) attackRange = 240;   // 強普／長普攻為長距離   // 遠月長距離／近月短距離
+    if (player.heroKey === 'yingren' && player.yhEnh) attackRange = 240;   // 強化普攻（瞬身）為中距離，拉遠鎖定範圍方便觸發
     if (player.heroKey === 'darxi' && player.dxEnhAtk) attackRange = 280;   // 強化普攻距離 +40
     if (player.heroKey === 'sajia' && (player.sjEnh || 0) > 0) attackRange = 260;   // 強化普攻射程 +20   // 強化普攻為長距離
     if (player.heroKey === 'liliana') {
@@ -5881,7 +5889,7 @@ function xlWorldTick() {
                 xlDeal(h, e, 200 + (z.lv - 1) * 30 + z.mAtk * 0.4, { slow: [0.3, 1] });
                 if (e instanceof Hero) xlGainRes(h);
             });
-            if (z.tick <= 0) { z.tick = 0.5; inside.forEach(e => xlDeal(h, e, 100 + (z.lv - 1) * 15 + z.mAtk * 0.25)); }
+            if (z.tick <= 0) { z.tick = 0.5; inside.forEach(e => { let dd = xlDeal(h, e, 100 + (z.lv - 1) * 15 + z.mAtk * 0.25); h.hp = Math.min(h.maxHp, h.hp + dd * 0.05 * healMult(h)); }); }
             return true;
         }
         h.xlZone = null; xlCds(h)[2] = xlFullCd(h, 2);
@@ -5891,171 +5899,205 @@ function xlWorldTick() {
 }
 
 
-// ================= 影刃（殘影印記） =================
+
+// ================= 影刃（重做：低血量爆發、瞬身強普） =================
 function yhCds(h) { return h.isPlayer ? skillCooldowns : h.aiCds; }
 function yhLv(h, id) { return (h.isPlayer ? skillLevels[id] : (h.aiLvls ? h.aiLvls[id] : 1)) || 1; }
 function yhFullCd(h, id) {
     let lv = yhLv(h, id), cdr = 1 - (h.equipBonuses.cdr || 0);
     if (id === 1) return Math.max(2, 7 - (lv - 1) * 0.4) * cdr;
     if (id === 2) return Math.max(3, 12 - (lv - 1) * 0.6) * cdr;
-    return Math.max(10, 40 - (lv - 1) * 4) * cdr;
+    return Math.max(15, 60 - (lv - 1) * 5) * cdr;
 }
-function yhAddMark(e) {   // 影痕：最多 3 層，持續 5 秒，每層 -5% 物防
-    if (!(e instanceof Hero)) return;
-    e.yhMarks = Math.min(3, (e.yhMarks || 0) + 1); e.yhMarkT = 5;
-    damageTexts.push({ x: e.x, y: e.y - 62, value: `影痕 ${e.yhMarks}`, color: '#94a3b8', life: 0.8 });
+function yhRefreshSkills(h) {   // 擊殺或助攻敵方英雄：刷新一、二技能
+    if (!(h instanceof Hero) || h.heroKey !== 'yingren') return;
+    yhCds(h)[1] = 0; yhCds(h)[2] = 0;
+    if (h === getHumanPlayer()) updateSkillUI();
 }
-function yhDetonate(h, e) {   // 引爆後：清除影痕、5 秒內不再引爆、影刃 +30% 跑速 1.5 秒
-    e.yhMarks = 0; e.yhMarkT = 0; e.yhBoomCd = 5; h.yhSpdT = 1.5;
+const YH_DASH_SPEED = (120 / 0.15) * 2;   // 比羅爾強化普攻（120 距離／0.15 秒）快兩倍
+function yhBehind(h, t) {   // 目標身後 60 的位置
+    let vx = t.x - h.x, vy = t.y - h.y, l = Math.hypot(vx, vy) || 1;
+    return { x: t.x + vx / l * 60, y: t.y + vy / l * 60 };
 }
-function yhBoom(h, e) {
-    let d = Math.max(0, (e.maxHp || 0) - e.hp) * 0.04;   // 已損失生命 4%（野怪上限 600）
-    if (e.isMonster) d = Math.min(d, 600);
-    e.takeDamage(d, h.team, 'physical', h);
-    damageTexts.push({ x: e.x + 14, y: e.y - 58, value: `引爆 ${Math.floor(d)}`, color: '#ffffff', life: 1.0 });
-    yhDetonate(h, e);
+function yhFlyTo(h, tx, ty) {   // 用「飛過去」取代瞬移，速度固定（比羅爾強普快兩倍）
+    let d = Math.hypot(tx - h.x, ty - h.y);
+    h.startDash(tx, ty, 45, Math.max(0.03, d / YH_DASH_SPEED));
 }
-function yhHit(h, e) {   // 影刃對敵方英雄造成傷害時：已 3 層 → 引爆；否則 +1 層
-    if (!(e instanceof Hero)) return;
-    if ((e.yhMarks || 0) >= 3 && (e.yhBoomCd || 0) <= 0) { yhBoom(h, e); return; }
-    yhAddMark(e);
-}
-function yhDeal(h, e, dmg, o) {
-    o = o || {};
-    let d = calcRandomDmg(dmg);
-    e.takeDamage(d, h.team, 'physical', h);
+function yhBlinkBehind(h, t) { let b = yhBehind(h, t); yhFlyTo(h, b.x, b.y); }
+function yhDmg(h, e, amount, type) {
+    type = type || 'physical';
+    let m = 1;
+    if (e instanceof Hero) {
+        if (h.yhMark2 && h.yhMark2.target === e && h.yhMark2.t > 0) m += 0.3 + (h.yhMark2.extra || 0);   // 二技標記：+30%（命中時周圍多一個敵人再 +10%）
+        if (h.yhUltMark && h.yhUltMark.target === e && h.yhUltMark.t > 0) m += 0.25;   // 三技標記：+25%
+        if (h.yhHuntTarget === e) m += 0.15;   // 狩獵時間：對該目標傷害 +15%
+    }
+    if (type === 'physical' && h.hp / h.maxHp < 0.5) m += 0.2;   // 被動：血量 < 50%，自身物理傷害 +20%（普攻與技能都適用）
+    let d = calcRandomDmg(amount * m);
+    e.takeDamage(d, h.team, type, h);
     applyEquipmentSkillHitBonus(h, e);
-    damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#facc15', life: 0.8 });
-    if (!o.noHit) yhHit(h, e);
+    damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: type === 'true' ? '#ffffff' : (type === 'magical' ? '#c084fc' : '#facc15'), life: 0.8 });
     return d;
 }
-function yhBehind(h, t) {   // 目標身後的位置
-    let vx = t.x - h.x, vy = t.y - h.y, l = Math.hypot(vx, vy) || 1;
-    return { x: t.x + vx / l * (t.radius + h.radius + 10), y: t.y + vy / l * (t.radius + h.radius + 10) };
+// ---- 統一的「強化普攻」：不可疊加，最多 1 發；下一次普攻觸發 ----
+function yhGrantEnh(h, cfg) { h.yhEnh = cfg; if (h === getHumanPlayer()) updateSkillUI(); }
+function yhFireEnh(h, t, pAtk) {   // 由普攻觸發（見 castBasicAttack 區塊）
+    let cfg = h.yhEnh; h.yhEnh = null;
+    let dmg = 600 + cfg.bonus(pAtk, t);   // 600（每等 +120）+ 120% 物理攻擊（各段自行疊加額外項）
+    yhDmg(h, t, dmg, cfg.type || 'physical');
+    yhBlinkBehind(h, t);
+    if (cfg.onHit) cfg.onHit(h, t);
 }
-function yhBreakStealth(h) {   // 隱匿解除：對周圍 150 範圍造成傷害，命中英雄才解鎖第二段
-    let s = h.yhStealth; if (!s) return;
-    h.yhStealth = null; h.suStealth = false;
-    skillEffects.push({ x: h.x, y: h.y, life: 0.4, size: 150, color: 'rgba(148, 163, 184, 0.45)', team: h.team });
-    let hit = false;
-    zxEnemyList(h.team, h.x, h.y, 150).forEach(e => { yhDeal(h, e, 400 + (s.lv - 1) * 60 + s.pAtk); if (e instanceof Hero) hit = true; });
-    if (hit) { h.yhUlt = { t: 6 }; damageTexts.push({ x: h.x, y: h.y - 60, value: '第二段解鎖', color: '#cbd5e1', life: 1.0 }); }
-    else { yhCds(h)[3] = yhFullCd(h, 3); if (h === getHumanPlayer()) updateSkillUI(); }
+// ---- 被動：血量門檻、狩獵時間 ----
+function yhPassiveTick(h) {
+    let hp = h.hp / h.maxHp;
+    h.yhLowHpSpd = hp < 0.5 ? 1 : 0;        // 血量低於 50%：+20% 跑速（傷害加成於下方 getEffectiveAtk 處理）
+    if (hp < 0.1 && !h._yhCritArmed) { h._yhCritArmed = true; h.setCC('霸體', 3); h.yhCritHpSpd = 3; }   // 低於 10%：霸體 3 秒 + 30% 跑速（可重複觸發）
+    if (hp >= 0.1) h._yhCritArmed = false;
+    if ((h.yhCritHpSpd || 0) > 0) { h.yhCritHpSpd -= 1 / 60; if (h.yhCritHpSpd < 0) h.yhCritHpSpd = 0; }
+    // 附近 480 內最低血量 <20% 的敵人：狩獵時間
+    let best = null, bd = 1e9;
+    entities.forEach(e => {
+        if (!(e instanceof Hero) || !e.alive || e.team === h.team || e.isUntargetable || e.suStealth) return;
+        if (e.hp / e.maxHp >= 0.2) return;
+        let d = Math.hypot(e.x - h.x, e.y - h.y);
+        if (d <= 240 && d < bd) { bd = d; best = e; }
+    });
+    h.yhHuntTarget = best; h.yhHuntT = best ? 1 : 0;
 }
+// ---- 一技能：瞬影斬 ----
 function yhCastS1(h, dx, dy, pAtk) {
-    let cds = yhCds(h), w = h.yhS1, lv = yhLv(h, 1);
-    if (!w && cds[1] > 0) return;
-    yhBreakStealth(h);
-    if (!w) {   // 第一段：突進 150，路徑傷害
-        cds[1] = yhFullCd(h, 1);
-        let l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
-        let x0 = h.x, y0 = h.y, hit = null;
-        h.startDash(x0 + dx * 150, y0 + dy * 150, 38);
-        entities.forEach(e => {
-            if (!e.alive || e.team === h.team || e instanceof Building || e.isUntargetable || e.suStealth) return;
-            if (xlSegDist(e.x, e.y, x0, y0, x0 + dx * 150, y0 + dy * 150) <= e.radius + 30) {
-                yhDeal(h, e, 350 + (lv - 1) * 45 + pAtk);
-                if (e instanceof Hero && !hit) hit = e;
-            }
-        });
-        if (hit) { h.yhS1 = { t: 3, target: hit }; cds[1] = 0; damageTexts.push({ x: h.x, y: h.y - 60, value: '第二段！', color: '#cbd5e1', life: 1.0 }); }
-    } else {    // 第二段：瞬移到目標身後
-        h.yhS1 = null; cds[1] = yhFullCd(h, 1);
-        let t = w.target;
-        if (!t || !t.alive) return;
-        let b = yhBehind(h, t); h.x = b.x; h.y = b.y;
-        yhDeal(h, t, 250 + (lv - 1) * 35 + pAtk * 0.8);
-        yhAddMark(t);   // 第一、二段命中同一名英雄：額外 +1 層影痕
-    }
-    if (h === getHumanPlayer()) updateSkillUI();
-}
-function yhCastS2(h, dx, dy, pAtk) {
-    let cds = yhCds(h), c = h.yhClone, lv = yhLv(h, 2);
-    if (!c && cds[2] > 0) return;
-    yhBreakStealth(h);
-    if (c) {   // 再次施放：與影分身交換位置，並在原本的位置放下新的分身（最多使用 3 次）
-        if (c.uses >= 3) return;
-        c.uses++; c.t = 4;
-        let ox = h.x, oy = h.y; h.x = c.x; h.y = c.y; c.x = ox; c.y = oy;
-        h.isUntargetable = true; gameTimeout(() => { h.isUntargetable = false; }, 300);
-        entities.forEach(e => {
-            if (!(e instanceof Hero) || !e.alive || e.team === h.team || (e.yhMarks || 0) <= 0) return;
-            if (Math.hypot(e.x - h.x, e.y - h.y) <= 200 || Math.hypot(e.x - c.x, e.y - c.y) <= 200) yhAddMark(e);   // 附近帶影痕的英雄再 +1 層
-        });
-        damageTexts.push({ x: h.x, y: h.y - 60, value: '交換！', color: '#cbd5e1', life: 0.8 });
+    let cds = yhCds(h), s = h.yh1;
+    if (s && s.phase === 'buff') {   // 強化期間再按：進入冷卻、附近 150 暈眩 0.8 秒、回到分身位置
+        h.yh1 = null; cds[1] = yhFullCd(h, 1); h.yhEnh = null; h.clearCC('霸體'); h._saUntil = 0;
+        skillEffects.push({ x: h.x, y: h.y, life: 0.4, size: 150, color: 'rgba(148, 163, 184, 0.4)', team: h.team });
+        zxEnemyList(h.team, h.x, h.y, 150).forEach(e => { if (e.applyStun) e.applyStun(0.8); });
+        yhFlyTo(h, s.clone.x, s.clone.y);
+        if (h === getHumanPlayer()) updateSkillUI();
         return;
     }
-    cds[2] = yhFullCd(h, 2);
-    zxFire(h, { dx: dx, dy: dy, speed: 18, range: 200, width: 30, color: 'rgba(148, 163, 184, 0.95)', onHit: (a, e) => {
-        yhDeal(h, e, 300 + (lv - 1) * 40 + pAtk * 0.8);
-        h.yhClone = { x: e.x, y: e.y, t: 4, lv: lv, pAtk: pAtk, uses: 1 };   // 命中後留下 4 秒影分身
-        cds[2] = 0;
-        return true;
+    if (cds[1] > 0) return;
+    cds[1] = yhFullCd(h, 1);
+    let lv = yhLv(h, 1);
+    h.yh1 = { phase: 'buff', t: 4, clone: { x: h.x, y: h.y }, silenced: false };
+    h.setCC('霸體', 4); h.setStatus('瞬影斬・強化中', 4);
+    skillEffects.push({ x: h.x, y: h.y, life: 1.0, size: 40, color: 'rgba(100, 116, 139, 0.6)', team: h.team });   // 分身標記
+    yhGrantEnh(h, { source: 'skill1', bonus: (pAtkV) => (lv - 1) * 120 + pAtkV * 1.2, type: 'physical', onHit: (hh, t) => {
+        let s2 = hh.yh1; if (!s2) return;
+        let ex = 250 + (lv - 1) * 100 + pAtkV_cache(hh) * 0.6;
+        yhDmg(hh, t, ex, 'magical');
+        zxEnemyList(hh.team, t.x, t.y, 60).forEach(e => { e.isSilenced = true; });
+        gameTimeout(() => { zxEnemyList(hh.team, t.x, t.y, 60).forEach(e => { if (e) e.isSilenced = false; }); }, 1000);
     } });
 }
-function yhCastS3(h, pointed, pAtk) {
-    let cds = yhCds(h), lv = yhLv(h, 3);
-    if (!h.yhStealth && !h.yhUlt) {   // 第一段：隱匿 2 秒，+40% 跑速
-        if (cds[3] > 0) return;
-        cds[3] = 0;
-        h.yhStealth = { t: 2, lv: lv, pAtk: pAtk }; h.suStealth = true; h.setStatus('隱匿', 2);
+function pAtkV_cache(h) { return h.getEffectiveAtk(); }
+// ---- 二技能：暗影分身 ----
+function yhCastS2(h, dx, dy, pAtk) {
+    let cds = yhCds(h), m = h.yhMark2;
+    if (m && m.t > 0) {   // 再次施放：飛到標記的敵人身後，周圍暈眩，再獲得一發強普
+        let t = m.target;
+        if (!t || !t.alive) { h.yhMark2 = null; return; }
+        yhBlinkBehind(h, t);
+        let near = zxEnemyList(h.team, t.x, t.y, 60);
+        near.forEach(e => { if (e.applyStun) e.applyStun(1.0); });
+        if (near.filter(e => e !== t).length > 0) m.extra = 0.1;   // 周圍多一個敵人：對標記目標傷害再 +10%
+        let lv = yhLv(h, 2);
+        yhGrantEnh(h, { source: 'skill2', bonus: (pAtkV) => (lv - 1) * 120 + pAtkV * 1.2, type: 'physical' });
         return;
     }
-    if (!h.yhUlt) return;
-    // 第二段：突進到帶影痕的敵方英雄身後
-    let t = pointed;
-    if (!(t instanceof Hero) || !t.alive || t.team === h.team || (t.yhMarks || 0) <= 0 || Math.hypot(t.x - h.x, t.y - h.y) > 300 + t.radius) {
-        t = null; let bd = 1e9;
-        entities.forEach(e => {
-            if (!(e instanceof Hero) || !e.alive || e.team === h.team || (e.yhMarks || 0) <= 0 || e.isUntargetable || e.suStealth) return;
-            let d = Math.hypot(e.x - h.x, e.y - h.y);
-            if (d <= 300 + e.radius && d < bd) { bd = d; t = e; }
-        });
-    }
-    if (!t) return;
-    h.yhUlt = null;
-    let b = yhBehind(h, t); h.x = b.x; h.y = b.y;
-    let full = (t.yhMarks || 0) >= 3;
-    yhDeal(h, t, 500 + (lv - 1) * 80 + pAtk * 1.2, { noHit: full });
-    if (full) {   // 3 層影痕：額外已損失生命 8%，並視為引爆
-        let ex = Math.max(0, (t.maxHp || 0) - t.hp) * 0.08;
-        t.takeDamage(ex, h.team, 'physical', h);
-        damageTexts.push({ x: t.x + 14, y: t.y - 58, value: `終影 ${Math.floor(ex)}`, color: '#ffffff', life: 1.0 });
-        yhDetonate(h, t);
-    }
-    cds[3] = (!t.alive || t.hp <= 0) ? yhFullCd(h, 3) * 0.3 : yhFullCd(h, 3);   // 擊殺：返還 70% 冷卻
+    if (cds[2] > 0) return;
+    cds[2] = yhFullCd(h, 2);
+    let lv = yhLv(h, 2), l = Math.hypot(dx, dy) || 1;
+    let hitAny = false;
+    zxFire(h, { dx: dx / l, dy: dy / l, speed: 20, range: 240, width: 30, color: 'rgba(100, 116, 139, 0.9)', onHit: (a, e) => {
+        yhDmg(h, e, 400 + (lv - 1) * 60 + pAtk);
+        hitAny = true;
+        if (e instanceof Hero) {
+            if (e.applyStun) e.applyStun(0.5);
+            h.yhMark2 = { target: e, t: 5, extra: 0 };   // 標記 5 秒：期間普攻及技能對他 +30% 傷害
+            return true;   // 打到英雄就停下
+        }
+        return false;   // 打到小兵繼續飛行
+    }, onEnd: () => { if (!hitAny) cds[2] = yhFullCd(h, 2); } });
+}
+// ---- 三技能：無月・終影 ----
+function yhEndUlt(h, killed) {
+    let u = h.yhUlt; if (!u) return;
+    h.yhUlt = null; h.isUntargetable = false;
+    let cd = yhFullCd(h, 3);
+    if (killed || u.killed) cd *= 0.3;   // 期間擊殺：返還 70% 冷卻
+    yhCds(h)[3] = cd;
+    if (h.statusDuration > 100 || h.statusText === '大招強化時間' || h.statusText === '不可選中') h.setStatus('', 0);
     if (h === getHumanPlayer()) updateSkillUI();
 }
+function yhCastS3(h, dx, dy, pAtk) {
+    let cds = yhCds(h), u = h.yhUlt;
+    if (!u) {   // 第一段：丟出手裡劍，標記命中的英雄
+        if (cds[3] > 0) return;
+        cds[3] = 0;
+        let lv = yhLv(h, 3), l = Math.hypot(dx, dy) || 1;
+        u = h.yhUlt = { stage: 1, t: 10, lv: lv, pAtk: pAtk, killed: false };
+        h.setStatus('大招強化時間', 10);
+        zxFire(h, { dx: dx / l, dy: dy / l, speed: 22, range: 240, width: 40, color: 'rgba(148, 163, 184, 0.95)', onHit: (a, e) => {
+            if (e instanceof Hero) {
+                h.yhUltMark = { target: e, t: 10 };   // 標記 10 秒：期間對他傷害 +25%
+                zxEnemyList(h.team, e.x, e.y, 240).forEach(v => { v.isSlowed = true; v.slowFactor = 0.4; gameTimeout(() => { if (v) v.isSlowed = false; }, 2000); });
+                return true;
+            }
+            return false;
+        } });
+        return;
+    }
+    if (u.stage === 1) {   // 第二段：不可選中 5 秒，強普解鎖第三段
+        u.stage = 2; u.t = 5;
+        h.isUntargetable = true; h.setStatus('不可選中', 5);
+        let lv = u.lv;
+        yhGrantEnh(h, { source: 's3b', bonus: (pAtkV, t) => (lv - 1) * 120 + pAtkV * 1.2 + Math.max(0, t.maxHp - t.hp) * 0.06, type: 'physical', onHit: (hh) => {
+            let uu = hh.yhUlt; if (!uu || uu.stage !== 2) return;
+            uu.stage = 3; uu.t = 5; hh.isUntargetable = false; hh.setStatus('終影・待命中', 5);
+            damageTexts.push({ x: hh.x, y: hh.y - 60, value: '第三段解鎖', color: '#cbd5e1', life: 1.0 });
+        } });
+        return;
+    }
+    if (u.stage === 3 && !u.charging && !u.stage3) {   // 第三段：蓄力 0.8 秒（霸體）後突進
+        u.charging = true; h.setCC('霸體', 0.8);
+        let tx = h.x + dx * 480, ty = h.y + dy * 480;
+        gameTimeout(() => {
+            if (!isRunning || !h.alive || h.yhUlt !== u) return;
+            u.charging = false; u.stage3 = { uses: 2, t: 5 };
+            h.startDash(tx, ty, 50, 0.4);
+            let lv = u.lv, pAtkV = u.pAtk;
+            const grantS3c = () => yhGrantEnh(h, { source: 's3c', bonus: (pv, t) => (lv - 1) * 120 + pv * 1.2 + Math.max(0, t.maxHp - t.hp) * 0.05, type: 'true', onHit: (hh) => {
+                let uu = hh.yhUlt; if (!uu || !uu.stage3) return;
+                uu.stage3.uses--;
+                if (uu.stage3.uses > 0) grantS3c(); else yhEndUlt(hh);   // 兩發用完：結束大招（此時冷卻會依是否擊殺而定）
+            } });
+            grantS3c();
+        }, 800);
+    }
+}
 function yhAimCfg(h, id) {
-    if (id === 1) return h.yhS1 ? { type: 'range', range: 150 } : { type: 'direction', range: 150, width: 60 };
-    if (id === 2) return h.yhClone ? { type: 'range', range: 200 } : { type: 'direction', range: 200, width: 30 };
-    return h.yhUlt ? { type: 'pointing', range: 300 } : { type: 'range', range: 150 };
+    if (id === 1) return { type: 'range', range: 60 };
+    if (id === 2) return (h.yhMark2 && h.yhMark2.t > 0) ? { type: 'range', range: 60 } : { type: 'direction', range: 240, width: 30 };
+    return { type: 'direction', range: 240, width: 40 };
 }
 function yhWorldTick() {
     const dt = 1 / 60;
     entities.forEach(e => {
-        if ((e.yhMarkT || 0) > 0) { e.yhMarkT -= dt; if (e.yhMarkT <= 0) { e.yhMarks = 0; e.yhMarkT = 0; } }
-        if ((e.yhBoomCd || 0) > 0) e.yhBoomCd -= dt;
         if (!(e instanceof Hero) || e.heroKey !== 'yingren') return;
-        if (!e.alive) { e.yhS1 = null; e.yhClone = null; e.yhStealth = null; e.yhUlt = null; e.suStealth = false; return; }
-        if ((e.yhSpdT || 0) > 0) e.yhSpdT -= dt;
-        if (e.yhS1) { e.yhS1.t -= dt; if (e.yhS1.t <= 0) { e.yhS1 = null; yhCds(e)[1] = yhFullCd(e, 1); if (e === getHumanPlayer()) updateSkillUI(); } }
-        let c = e.yhClone;
-        if (c) {
-            skillEffects.push({ x: c.x, y: c.y, life: 0.1, size: 28, color: 'rgba(100, 116, 139, 0.55)', team: e.team });
-            c.t -= dt;
-            if (c.t <= 0) {   // 影分身消失：周圍敵人受到傷害
-                e.yhClone = null; yhCds(e)[2] = yhFullCd(e, 2);
-                skillEffects.push({ x: c.x, y: c.y, life: 0.35, size: 150, color: 'rgba(148, 163, 184, 0.45)', team: e.team });
-                zxEnemyList(e.team, c.x, c.y, 150).forEach(t => { yhDeal(e, t, 200 + (c.lv - 1) * 30 + c.pAtk * 0.5); if (t.applyStun) t.applyStun(0.8); });   // 傷害 + 0.8 秒暈眩
-                if (e === getHumanPlayer()) updateSkillUI();
-            }
+        if (!e.alive) { e.yh1 = null; e.yhMark2 = null; e.yhUlt = null; e.yhEnh = null; e.yhUltMark = null; e.isUntargetable = false; return; }
+        yhPassiveTick(e);
+        if (e.yh1) { e.yh1.t -= dt; if (e.yh1.t <= 0 && e.yh1.phase === 'buff') { e.yh1 = null; e.yhEnh = null; e.clearCC('霸體'); e._saUntil = 0; } }
+        if (e.yhMark2) { e.yhMark2.t -= dt; if (e.yhMark2.t <= 0) e.yhMark2 = null; }
+        if (e.yhUltMark) { e.yhUltMark.t -= dt; if (e.yhUltMark.t <= 0) e.yhUltMark = null; }
+        let u = e.yhUlt;
+        if (u) {
+            if (u.stage === 1 || u.stage === 2) { u.t -= dt; if (u.t <= 0) yhEndUlt(e); }
+            else if (u.stage === 3 && !u.charging && !u.stage3) { u.t -= dt; if (u.t <= 0) yhEndUlt(e); }
+            else if (u.stage3) { u.stage3.t -= dt; if (u.stage3.t <= 0 || u.stage3.uses <= 0) yhEndUlt(e); }
         }
-        if (e.yhStealth) { e.yhStealth.t -= dt; if (e.yhStealth.t <= 0) yhBreakStealth(e); }
-        if (e.yhUlt) { e.yhUlt.t -= dt; if (e.yhUlt.t <= 0) { e.yhUlt = null; yhCds(e)[3] = yhFullCd(e, 3); if (e === getHumanPlayer()) updateSkillUI(); } }
     });
 }
-
 // ===== 凱格路士 =====
 function kgAddAquarium(h, n) {
     h.kgAquarium = (h.kgAquarium || 0) + n;
@@ -6145,18 +6187,18 @@ function performAttackAs(player, mode = 'normal') {
             return;
         }
 
-        if (player.heroKey === 'yingren') {   // 普攻命中英雄：影痕 +1（3 層時引爆）；攻擊會解除隱匿
-            yhBreakStealth(player);
+        if (player.heroKey === 'yingren') {
             let ym = atkSpeedMultOf(player);
             player.atkCooldown = Math.round(currentInterval * ym * 60);
             player.attackLockTimer = Math.round(0.2 * ym * 60);
-            let yd = calcRandomDmg(rawFinalAtk);
-            nearestTarget.takeDamage(yd, player.team, 'physical', player);
-            damageTexts.push({ x: nearestTarget.x, y: nearestTarget.y - 35, value: `${Math.floor(yd)}`, color: '#facc15', life: 0.8 });
+            if (player.yhEnh) {   // 強化普攻（瞬身、附加效果）
+                yhFireEnh(player, nearestTarget, pAtkVal);
+                if (player === getHumanPlayer()) updateSkillUI();
+                return;
+            }
+            let yd = yhDmg(player, nearestTarget, rawFinalAtk);   // 被動的 20% 物理傷害加成已內建於 yhDmg，普攻與技能都適用
             applyEquipmentBasicAttackBonus(player, nearestTarget, pAtkVal);
             attackEffects.push({ x: nearestTarget.x, y: nearestTarget.y, life: 0.3, radius: 22, color: '#94a3b8' });
-            yhHit(player, nearestTarget);
-            if (player === getHumanPlayer()) updateSkillUI();
             return;
         }
 
@@ -7142,7 +7184,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
         let yhP = player.getEffectiveAtk();
         if (skillId === 1) yhCastS1(player, dirX, dirY, yhP);
         else if (skillId === 2) yhCastS2(player, dirX, dirY, yhP);
-        else yhCastS3(player, pointedTarget, yhP);
+        else yhCastS3(player, dirX, dirY, yhP);
         updateSkillUI();
         return;
     }
@@ -8579,11 +8621,13 @@ function updateStatusBuffBar() {
         if (player.dxUlt) items.push({ name: '大招·可位移', icon: '位移', timer: Math.max(0, player.dxUlt.t), border: '#a855f7', color: '#c084fc' });
     }
     if (player.heroKey === 'yingren') {
-        if (player.yhStealth) items.push({ name: '隱匿（攻擊或施法會解除）', icon: '隱匿', timer: Math.max(0, player.yhStealth.t), border: '#64748b', color: '#cbd5e1' });
-        if (player.yhS1) items.push({ name: '瞬影斬·第二段', icon: '一技', timer: Math.max(0, player.yhS1.t), border: '#94a3b8', color: '#e2e8f0' });
-        if (player.yhClone) items.push({ name: `影分身（再按交換，已用 ${player.yhClone.uses}/3 次）`, icon: '分身', timer: Math.max(0, player.yhClone.t), border: '#64748b', color: '#cbd5e1' });
-        if (player.yhUlt) items.push({ name: '終影·第二段', icon: '大招', timer: Math.max(0, player.yhUlt.t), border: '#f59e0b', color: '#fde68a' });
-        if ((player.yhSpdT || 0) > 0) items.push({ name: '引爆加速 +30%', icon: '加速', timer: player.yhSpdT, border: '#22c55e', color: '#86efac' });
+        if (player.yh1 && player.yh1.phase === 'buff') items.push({ name: '瞬影斬・強化中（霸體）', icon: '強化', timer: Math.max(0, player.yh1.t), border: '#94a3b8', color: '#e2e8f0' });
+        if (player.yhMark2) items.push({ name: '影分身標記（再按飛過去）', icon: '標記', timer: Math.max(0, player.yhMark2.t), border: '#64748b', color: '#cbd5e1' });
+        if (player.yhUltMark) items.push({ name: '終影標記（+25% 傷害）', icon: '標記', timer: Math.max(0, player.yhUltMark.t), border: '#f59e0b', color: '#fde68a' });
+        if (player.yhEnh) items.push({ name: '強化普攻就緒', icon: '強普', timer: 0, border: '#fbbf24', color: '#fde68a' });
+        if (player.yhUlt) items.push({ name: `終影・第${player.yhUlt.stage}段${player.yhUlt.stage3 ? `（剩 ${player.yhUlt.stage3.uses} 發）` : ''}`, icon: '大招', timer: Math.max(0, player.yhUlt.stage3 ? player.yhUlt.stage3.t : player.yhUlt.t), border: '#f59e0b', color: '#fde68a' });
+        if ((player.yhHuntT || 0) > 0) items.push({ name: '狩獵時間', icon: '狩獵', timer: 0, border: '#ef4444', color: '#fecaca' });
+        if ((player.yhCritHpSpd || 0) > 0) items.push({ name: '瀕死爆發（霸體）', icon: '爆發', timer: player.yhCritHpSpd, border: '#f87171', color: '#fecaca' });
     }
     if (player.heroKey === 'xinglu') {
         if ((player.xlRes || 0) > 0) items.push({ name: `共鳴 ${player.xlRes}層（魔傷 +${player.xlRes * 5}%）`, icon: '共鳴', timer: Math.max(0, player.xlResT || 0), border: '#818cf8', color: '#c7d2fe' });
@@ -8915,6 +8959,30 @@ function drawMinimap() {
     });
 }
 
+// ===== 英雄 3D 立體畫法：地面陰影 + 球體漸層 + 高光 + 邊緣光（不需要圖片） =====
+function drawSphere3D(c, x, y, r, light, base, dark, rim, label) {
+    c.save();
+    c.fillStyle = 'rgba(0, 0, 0, 0.35)';   // 地面陰影（壓扁的橢圓）
+    c.beginPath(); c.ellipse(x + r * 0.15, y + r * 0.88, r * 0.95, r * 0.36, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
+    let g = c.createRadialGradient(x - r * 0.38, y - r * 0.42, r * 0.08, x, y, r * 1.05);   // 光源在左上
+    g.addColorStop(0, light); g.addColorStop(0.5, base); g.addColorStop(1, dark);
+    c.fillStyle = g;
+    c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = rim; c.lineWidth = 2;   // 外緣
+    c.beginPath(); c.arc(x, y, r - 1, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = 'rgba(255, 255, 255, 0.28)'; c.lineWidth = 2;   // 右下反光
+    c.beginPath(); c.arc(x, y, r - 4, Math.PI * 0.12, Math.PI * 0.8); c.stroke();
+    c.fillStyle = 'rgba(255, 255, 255, 0.6)';   // 左上高光
+    c.beginPath(); c.ellipse(x - r * 0.36, y - r * 0.46, r * 0.3, r * 0.16, -0.6, 0, Math.PI * 2); c.fill();
+    if (label) {
+        c.save();
+        c.font = `bold ${Math.round(r * 0.95)}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.shadowColor = 'rgba(0, 0, 0, 0.6)'; c.shadowBlur = 3; c.fillStyle = '#fff';
+        c.fillText(label, x, y + r * 0.06);
+        c.restore();
+    }
+}
 function gameLoopNext() { if (!ffInner) requestAnimationFrame(gameLoop); }
 function gameLoop() {   // 死亡時可快進：同一幀多跑幾次（冷卻、被動冷卻、復活、AI 全部一起變快）
     let n = (typeof player !== 'undefined' && player && !player.alive) ? ffSpeed : 1;
@@ -9597,10 +9665,12 @@ function gameLoopCore() {
             ctx.save();
             if (e.suStealth) ctx.globalAlpha = 0.4;
             if (e.sjFlight) ctx.globalAlpha = 0.5;
-            ctx.fillStyle = e.isFrozenBlock ? '#38bdf8' : (e.team === 'blue' ? '#0288d1' : '#d32f2f');
-            ctx.strokeStyle = e.team === 'blue' ? '#00e5ff' : '#ff5252';
-            ctx.lineWidth = 3;
-            ctx.beginPath(); ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            {
+                let initial = '';   // 球體中間不顯示文字
+                if (e.isFrozenBlock) drawSphere3D(ctx, e.x, e.y, e.radius, '#e0f7ff', '#38bdf8', '#0b5f8a', '#bae6fd', initial);
+                else if (e.team === 'blue') drawSphere3D(ctx, e.x, e.y, e.radius, '#9be7ff', '#0288d1', '#01355a', '#00e5ff', initial);
+                else drawSphere3D(ctx, e.x, e.y, e.radius, '#ffb4b4', '#d32f2f', '#5c0a0a', '#ff5252', initial);
+            }
 
             let ccNow = e.getTopCC ? e.getTopCC() : null;
             let label = ccNow ? ccNow.name : `Lv.${e.level} ${e.heroData.name}`;
