@@ -603,7 +603,7 @@
         <canvas id="minimap" width="300" height="300"></canvas>
         <div id="mm-roster"></div>
         <div id="respawn-banner" style="display:none; position:absolute; top:44px; left:50%; transform:translateX(-50%); z-index:1800; font-size:1.5rem; font-weight:900; color:#ff6b6b; text-shadow:0 0 6px #000, 0 0 12px #000; background:rgba(8,14,22,0.7); border:1.5px solid #ff6b6b; border-radius:10px; padding:4px 20px; pointer-events:none;"></div>
-        <button id="ff-btn" style="display:none; position:absolute; top:44px; left:calc(50% + 150px); z-index:1800; font-size:1.1rem; font-weight:900; color:#fff; background:rgba(14,165,233,0.85); border:1.5px solid #7dd3fc; border-radius:10px; padding:6px 14px; cursor:pointer; touch-action:manipulation;">⏩ 快進 1x</button>
+        <button id="ff-btn" style="display:none; position:absolute; top:44px; left:calc(50% + 150px); z-index:1800; font-size:1.1rem; font-weight:900; color:#fff; background:rgba(14,165,233,0.85); border:1.5px solid #7dd3fc; border-radius:10px; padding:6px 14px; cursor:pointer; touch-action:manipulation; pointer-events:auto !important;">⏩ 快進 1x</button>
         <div class="status-buff-bar" id="status-buff-bar"></div>
         <div id="btn-settings">⚙</div>
         <div id="settings-modal" class="hidden">
@@ -2472,6 +2472,10 @@ document.querySelectorAll('.skill-btn').forEach(btn => {
             }
         } else if (player.heroKey === 'ligang' && skillId === 3 && (player.lgCharges === undefined ? 1 : player.lgCharges) <= 0) {
             return;
+        } else if (player.heroKey === 'yingren' && skillId === 1 && player.yh1 && player.yh1.phase === 'buff') {
+            // 影刃一技：強化期間可以再按，提前結束，不受冷卻阻擋
+        } else if (player.heroKey === 'yingren' && skillId === 2 && player.yhMark2 && player.yhMark2.t > 0) {
+            // 影刃二技：有標記目標時可以再按飛過去，不受冷卻阻擋
         } else if (skillCooldowns[skillId] > 0 && !dxEnhReady(player, skillId)) {
             return;
         } else if (player.heroKey === 'su' && skillId <= 2 && (!player.suCharges || player.suCharges[skillId] <= 0)) {
@@ -5988,6 +5992,8 @@ function yhCastS1(h, dx, dy, pAtk) {
         yhDmg(hh, t, ex, 'magical');
         zxEnemyList(hh.team, t.x, t.y, 60).forEach(e => { e.isSilenced = true; });
         gameTimeout(() => { zxEnemyList(hh.team, t.x, t.y, 60).forEach(e => { if (e) e.isSilenced = false; }); }, 1000);
+        hh.yh1 = null; hh.clearCC('霸體'); hh._saUntil = 0;   // 強普用完：立即取消強化狀態（加速、霸體、減傷都結束）
+        if (hh.statusText === '瞬影斬・強化中') hh.setStatus('', 0);
     } });
 }
 function pAtkV_cache(h) { return h.getEffectiveAtk(); }
@@ -8803,6 +8809,8 @@ function updateSkillUI() {
             btn.classList.remove('locked');
             let showCd = skillCooldowns[i];
             if (player.heroKey === 'darxi' && dxEnhReady(player, i)) showCd = 0;   // 強化版可用就顯示可用
+            if (player.heroKey === 'yingren' && i === 1 && player.yh1 && player.yh1.phase === 'buff') showCd = 0;
+            if (player.heroKey === 'yingren' && i === 2 && player.yhMark2 && player.yhMark2.t > 0) showCd = 0;
             if (player.heroKey === 'ligang' && i === 3 && (player.lgCharges || 0) <= 0) showCd = Math.max(showCd, lgInterval(player) - (player.lgProg || 0));
             if (player.heroKey === 'sajia' && i === 2 && player.sjCharges && player.sjCharges[2] <= 0) showCd = Math.max(showCd, sjInterval(player) - player.sjProg[2]);
             if (player.heroKey === 'su' && i <= 2 && player.suCharges && player.suCharges[i] <= 0) showCd = Math.max(showCd, suInterval(player, i) - player.suProg[i]);   // 沒有存能就顯示下一發的倒數
