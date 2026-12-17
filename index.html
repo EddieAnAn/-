@@ -303,6 +303,13 @@
         .pick-hero-thumb { width: 95px; height: 60px; background: #1a2a40; border: 2px solid #334455; border-radius: 6px; display: flex; flex-direction: column; justify-content: center; align-items: center; font-size: 0.85rem; font-weight: bold; cursor: pointer; pointer-events: auto !important; }
         .pick-hero-thumb span { font-size: 0.85rem; color: #fff; font-weight: bold; pointer-events: none; }
         .pick-hero-thumb.active { border-color: #f3c654; box-shadow: 0 0 10px rgba(243, 198, 84, 0.6); }
+        .pick-hero-thumb.bp-banned { opacity: 0.35; filter: grayscale(1); cursor: not-allowed; border-color: #ef4444; }
+        .pick-hero-thumb.bp-taken { opacity: 0.35; filter: grayscale(1); cursor: not-allowed; }
+        .bp-slot { width: 100%; height: 48px; border-radius: 6px; background: rgba(255,255,255,0.05); border: 1.5px solid #334455; display:flex; align-items:center; justify-content:center; font-size:0.82rem; font-weight:bold; color:#94a3b8; }
+        .bp-slot.ban { border-color: #7f1d1d; color: #fca5a5; }
+        .bp-slot.filled { color: #fff; border-color: #f3c654; }
+        .bp-slot.turn { border-color: #facc15; box-shadow: 0 0 8px rgba(250,204,21,0.6); }
+        .bp-side { width: 130px; display:flex; flex-direction:column; gap:6px; }
 
         .pick-center-stage { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; background: radial-gradient(circle, rgba(30,50,80,0.3) 0%, rgba(5,10,18,0.8) 100%); border-radius: 12px; }
         .stage-hero-avatar { font-size: 2.6rem; font-weight: 900; color: #f3c654; margin-bottom: 8px; }
@@ -528,6 +535,10 @@
                     <span class="icon">1v1</span>
                     <span class="label">單挑模式</span>
                 </div>
+                <div class="mode-select-btn" id="btn-mode-ranked" style="border-color:#f3c654;">
+                    <span class="icon" style="color:#f3c654;">🏆</span>
+                    <span class="label" style="color:#f3c654;">排位賽</span>
+                </div>
                 <div class="start-match-btn" id="btn-start-match">
                     <span class="start-text">START</span>
                 </div>
@@ -544,6 +555,34 @@
             <div style="display:flex; gap:14px; padding:14px; flex-wrap:wrap;">
                 <div id="chal-grid" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; flex:1 1 260px;"></div>
                 <div id="chal-detail" style="flex:1 1 220px; color:#e2e8f0; display:flex; flex-direction:column; gap:8px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="bp-screen" class="pick-screen-overlay hidden">
+        <div class="pick-top-bar">
+            <div class="pick-tabs"><span class="active" id="bp-banner">請您禁用英雄</span></div>
+            <div style="display:flex; align-items:center; gap:14px;">
+                <span id="bp-timer" style="color:#f3c654; font-weight:900; font-size:1.3rem;">10</span>
+                <button class="pick-cancel-btn" id="btn-bp-back">取消 ✕</button>
+            </div>
+        </div>
+        <div style="display:flex; flex:1; gap:16px; margin-top:12px; overflow:hidden;">
+            <div class="bp-side" id="bp-side-blue">
+                <div style="color:#38bdf8; font-weight:bold; text-align:center;">藍方（我方）</div>
+            </div>
+            <div style="flex:1; display:flex; flex-direction:column; overflow:hidden;">
+                <div id="bp-hero-grid" style="flex:1; display:grid; grid-template-columns:repeat(auto-fill, 95px); grid-auto-rows:60px; gap:8px; overflow-y:auto; align-content:start; padding:4px;"></div>
+            </div>
+            <div class="bp-side" id="bp-side-red">
+                <div style="color:#ef4444; font-weight:bold; text-align:center;">紅方（敵方）</div>
+            </div>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:center; gap:14px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.1);">
+            <span style="color:#94a3b8; font-size:0.9rem;">挑戰者技能：</span>
+            <div class="challenger-slot" id="bp-challenger-slot" style="cursor:pointer;">
+                <div class="cs-icon" id="bp-cs-icon">💨</div>
+                <div class="cs-name" id="bp-cs-name">瞬移</div>
             </div>
         </div>
     </div>
@@ -877,6 +916,9 @@ window.addEventListener('DOMContentLoaded', () => {
     buildHeroSelectGrid();
     bindClick('btn-mode-1v1', () => openHeroPick());
     bindClick('btn-start-match', () => openHeroPick());
+    bindClick('btn-mode-ranked', () => openRankedBp());
+    bindClick('btn-bp-back', () => bpCancel());
+    bindClick('bp-challenger-slot', () => openChallengerModal());
     bindClick('btn-confirm-hero', () => confirmStartGame());
     bindClick('btn-pick-back', () => backToMenuFromPick());
 bindClick('btn-settings', () => setSettingsOpen(true));
@@ -1942,7 +1984,9 @@ const CHALLENGERS = {
     weaken: { id: 'weaken', name: '弱化',   icon: '🕸️', cd: 60, range: '自身範圍·中', desc: '自身減傷 20% 持續 4 秒，並在自身召喚一個跟著自己的法陣，降低法陣中所有敵人 20% 的輸出（物傷、魔傷、真實傷害、額外傷害），持續 4 秒。' },
     heal:   { id: 'heal',   name: '治癒',   icon: '💚', cd: 60, range: '自身範圍·長', desc: '對周遭及自身加速 30% 持續 3 秒，並恢復範圍內所有隊友 1200 生命值。' },
     seed:   { id: 'seed',   name: '至暗之種', icon: '🌑', cd: 90, range: '自身範圍·0', desc: '使用後獲得 1000 的護盾（3 秒），並減少自身所有技能當下 50% 的冷卻。' },
-    frenzy: { id: 'frenzy', name: '狂熱',   icon: '🔥', cd: 60, range: '自身範圍·0', desc: '使用後增加自身 10% 輸出持續 5 秒，並增加 20% 物理吸血及 25% 魔法吸血持續 5 秒。' }
+    frenzy: { id: 'frenzy', name: '狂熱',   icon: '🔥', cd: 60, range: '自身範圍·0', desc: '使用後增加自身 10% 輸出持續 5 秒，並增加 20% 物理吸血及 25% 魔法吸血持續 5 秒。' },
+    cleanse: { id: 'cleanse', name: '清醒', icon: '🧊', cd: 60, range: '自身範圍·0', desc: '立即解除自身所有控制效果，並獲得 1 秒霸體。被控制時也可以使用。' },
+    haste:  { id: 'haste',  name: '疾走',   icon: '🏃', cd: 70, range: '自身範圍·0', desc: '獲得 40% 跑速，持續 8 秒。' }
 };
 function getChal() {
     let id = currentUserData && currentUserData.challenger;
@@ -1954,6 +1998,129 @@ function applyChallengerHud() {
     const lb = document.getElementById('lbl-challenger'); if (lb) lb.innerText = c.name;
     const si = document.getElementById('cs-icon'); if (si) si.innerText = c.icon;
     const sn = document.getElementById('cs-name'); if (sn) sn.innerText = c.name;
+    const bi = document.getElementById('bp-cs-icon'); if (bi) bi.innerText = c.icon;
+    const bn = document.getElementById('bp-cs-name'); if (bn) bn.innerText = c.name;
+}
+
+// ================= 排位賽：BP（禁用／選用）=================
+let rankedMode = false;
+let rankedLineup = null;   // { blue:[k,k,k], red:[k,k,k] }
+let bpState = null;
+function bpBuildTurns() {
+    let turns = [];
+    for (let i = 0; i < 3; i++) { turns.push({ phase: 'ban', team: 'blue', slot: i }); turns.push({ phase: 'ban', team: 'red', slot: i }); }
+    for (let i = 0; i < 3; i++) { turns.push({ phase: 'pick', team: 'blue', slot: i }); turns.push({ phase: 'pick', team: 'red', slot: i }); }
+    return turns;
+}
+function bpCurrentTurn() { return bpState.turns[bpState.idx]; }
+function bpAvailablePool() {
+    let taken = new Set(bpState.bannedSet);
+    bpState.picks.blue.concat(bpState.picks.red).forEach(k => { if (k) taken.add(k); });
+    return Object.keys(HERO_DB).filter(k => !taken.has(k));
+}
+function bpClearTimer() { if (bpState && bpState.timerId) { clearInterval(bpState.timerId); bpState.timerId = null; } }
+function bpRender() {
+    if (!bpState) return;
+    const t = bpState.idx < bpState.turns.length ? bpCurrentTurn() : null;
+    const banner = document.getElementById('bp-banner');
+    if (banner) {
+        if (!t) banner.innerText = '陣容確認中…';
+        else {
+            let who = (t.team === 'blue' && t.slot === 0) ? '請您' : ((t.team === 'blue') ? '藍方 AI 隊友' : '紅方 AI');
+            banner.innerText = `${who}${t.phase === 'ban' ? '禁用英雄' : '選擇英雄'}`;
+        }
+    }
+    ['blue', 'red'].forEach(team => {
+        const box = document.getElementById(`bp-side-${team}`);
+        if (!box) return;
+        box.querySelectorAll('.bp-slot').forEach(e => e.remove());
+        for (let i = 0; i < 3; i++) {
+            let ban = bpState.bans.filter(b => b.team === team)[i];
+            let d = document.createElement('div');
+            d.className = 'bp-slot ban' + (ban ? ' filled' : '') + (t && t.phase === 'ban' && t.team === team && t.slot === i ? ' turn' : '');
+            d.innerText = ban ? `禁：${HERO_DB[ban.key].name}` : '禁用中…';
+            box.appendChild(d);
+        }
+        for (let i = 0; i < 3; i++) {
+            let pk = bpState.picks[team][i];
+            let d = document.createElement('div');
+            d.className = 'bp-slot' + (pk ? ' filled' : '') + (t && t.phase === 'pick' && t.team === team && t.slot === i ? ' turn' : '');
+            d.innerText = pk ? HERO_DB[pk].name : (team === 'blue' && i === 0 ? '（你）' : '選角中…');
+            box.appendChild(d);
+        }
+    });
+    const grid = document.getElementById('bp-hero-grid');
+    if (grid) {
+        grid.innerHTML = '';
+        let pool = bpAvailablePool();
+        Object.keys(HERO_DB).forEach(key => {
+            let h = HERO_DB[key];
+            let div = document.createElement('div');
+            let banned = bpState.bannedSet.has(key), taken = !banned && pool.indexOf(key) === -1;
+            div.className = `pick-hero-thumb ${banned ? 'bp-banned' : ''} ${taken ? 'bp-taken' : ''}`;
+            div.innerHTML = `<span>${h.name}</span>`;
+            if (!banned && !taken) bindClickElement(div, () => bpClickHero(key));
+            grid.appendChild(div);
+        });
+    }
+}
+function bpUpdateTimerUI() {
+    const el = document.getElementById('bp-timer');
+    if (el) el.innerText = Math.max(0, Math.ceil(bpState.timeLeft));
+}
+function bpResolveTurn(key) {
+    const t = bpCurrentTurn();
+    if (t.phase === 'ban') { bpState.bans.push({ team: t.team, slot: t.slot, key }); bpState.bannedSet.add(key); }
+    else bpState.picks[t.team][t.slot] = key;
+    bpState.idx++;
+    bpAdvanceTurn();
+}
+function bpRandomPick() { let pool = bpAvailablePool(); return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null; }
+function bpAdvanceTurn() {
+    bpClearTimer();
+    if (!bpState || bpState.idx >= bpState.turns.length) { bpFinish(); return; }
+    const t = bpCurrentTurn();
+    bpState.isHuman = (t.team === 'blue' && t.slot === 0);
+    bpState.timeLeft = 10;
+    bpRender();
+    bpUpdateTimerUI();
+    bpState.timerId = setInterval(() => {
+        if (!bpState) return;
+        bpState.timeLeft -= 0.1;
+        bpUpdateTimerUI();
+        if (bpState.timeLeft <= 0) {
+            bpClearTimer();
+            let k = bpRandomPick();
+            if (k) bpResolveTurn(k);
+        }
+    }, 100);
+}
+function bpClickHero(key) {
+    if (!bpState || !bpState.isHuman) return;
+    if (bpAvailablePool().indexOf(key) === -1) return;
+    bpClearTimer();
+    bpResolveTurn(key);
+}
+function bpFinish() {
+    bpClearTimer();
+    selectedHeroKey = bpState.picks.blue[0] || selectedHeroKey;
+    rankedLineup = { blue: bpState.picks.blue.slice(), red: bpState.picks.red.slice() };
+    document.getElementById('bp-screen').classList.add('hidden');
+    aiMultiplier = 1.0; aiDiffName = '中';
+    confirmStartGame();
+}
+function bpCancel() {
+    bpClearTimer(); bpState = null; rankedMode = false;
+    document.getElementById('bp-screen').classList.add('hidden');
+    document.getElementById('menu-screen').classList.remove('hidden');
+}
+function openRankedBp() {
+    rankedMode = true; gameMode = '3v3';
+    document.getElementById('menu-screen').classList.add('hidden');
+    document.getElementById('bp-screen').classList.remove('hidden');
+    bpState = { turns: bpBuildTurns(), idx: 0, bans: [], picks: { blue: [null, null, null], red: [null, null, null] }, bannedSet: new Set(), timerId: null, timeLeft: 10, isHuman: false };
+    applyChallengerHud();
+    bpAdvanceTurn();
 }
 let chalPreview = 'blink';
 function renderChallengerModal() {
@@ -1993,7 +2160,7 @@ function challengerWorldTick() {
     const dt = 1 / 60;
     entities.forEach(e => {
         if ((e.weakenedT || 0) > 0) e.weakenedT -= dt;
-        if (e instanceof Hero) ['weakenSelfT', 'weakenAuraT', 'healSpeedT', 'frenzyT'].forEach(k => { if ((e[k] || 0) > 0) e[k] -= dt; });
+        if (e instanceof Hero) ['weakenSelfT', 'weakenAuraT', 'healSpeedT', 'frenzyT', 'hasteT'].forEach(k => { if ((e[k] || 0) > 0) e[k] -= dt; });
     });
     entities.forEach(h => {   // 弱化法陣：跟著施放者，降低範圍內敵人的輸出
         if (h instanceof Hero && h.alive && (h.weakenAuraT || 0) > 0) {
@@ -2002,8 +2169,9 @@ function challengerWorldTick() {
     });
 }
 function castChallengerSpell() {
-    if (challengerCooldown > 0 || !player || !player.alive || player.isStunned || (player.isCastingAction && !(player.heroKey === 'bull' && player.bullUltActive))) return;
+    if (challengerCooldown > 0 || !player || !player.alive) return;
     const c = getChal();
+    if (c.id !== 'cleanse' && (player.isStunned || (player.isCastingAction && !(player.heroKey === 'bull' && player.bullUltActive)))) return;   // 清醒：被控制時也能使用
     let cReduction = player.equipBonuses.challengerCdr || 0;
     challengerCooldown = c.cd * (1 - cReduction);
     if (c.id === 'blink') {
@@ -2048,6 +2216,14 @@ function castChallengerSpell() {
     } else if (c.id === 'frenzy') {
         player.frenzyT = 5;
         attackEffects.push({ x: player.x, y: player.y, life: 0.6, radius: 60, color: '#f97316' });
+    } else if (c.id === 'cleanse') {
+        player.isStunned = false; player.isSlowed = false;   // 立即解除控制
+        if (player.cc) Object.keys(player.cc).forEach(k => { if (k !== '霸體') delete player.cc[k]; });
+        player.setCC('霸體', 1);
+        attackEffects.push({ x: player.x, y: player.y, life: 0.5, radius: 60, color: '#38bdf8' });
+    } else if (c.id === 'haste') {
+        player.hasteT = 8;
+        attackEffects.push({ x: player.x, y: player.y, life: 0.5, radius: 60, color: '#4ade80' });
     }
     updateSkillUI();
 }
@@ -2063,6 +2239,7 @@ function castHealSpell() {
 }
 
 function openHeroPick() {
+    rankedMode = false; rankedLineup = null;   // 從一般入口進來：不是排位賽
     document.getElementById('menu-screen').classList.add('hidden');
     document.getElementById('pick-screen').classList.remove('hidden');
     buildHeroSelectGrid();
@@ -2280,9 +2457,14 @@ function confirmStartGame() {
     aiHeroes = [];
 
     if (gameMode === '3v3') {
-        let pool = Object.keys(HERO_DB).filter(k => k !== selectedHeroKey);
-        for (let i = pool.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-        pool.unshift(selectedHeroKey);
+        let pool;
+        if (rankedMode && rankedLineup) {
+            pool = [...rankedLineup.blue, ...rankedLineup.red];   // 排位賽：沿用 BP 結果，不再隨機
+        } else {
+            pool = Object.keys(HERO_DB).filter(k => k !== selectedHeroKey);
+            for (let i = pool.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+            pool.unshift(selectedHeroKey);
+        }
         blueCore = new Building(450, MAP_SIZE - 450, 'blue', 'core');
         redCore = new Building(MAP_SIZE - 450, 450, 'red', 'core');
         blueCore.maxHp = 50000; blueCore.hp = 50000;
@@ -4783,6 +4965,7 @@ Hero.prototype.update = function() {
     if (this.heroKey === 'biluoer' && this.biluoerBeast) speedMult *= 1.5;
     if (this.heroKey === 'maga' && this.magaS3 && this.magaS3.state === 'ghost') speedMult += 0.30;
     if ((this.healSpeedT || 0) > 0) speedMult += 0.30;   // 治癒：加速 30%
+    if ((this.hasteT || 0) > 0) speedMult += 0.40;   // 疾走：跑速 +40%
     if ((this.dxSpeedT || 0) > 0) speedMult += 0.20;     // 達爾西一技：加速 20%
     if (this.heroKey === 'zhuxing' && this.zxUlt && this.zxUlt.charge) speedMult -= 0.30;
     if (this.heroKey === 'yingren') {   // 新版影刃：低血量加速
