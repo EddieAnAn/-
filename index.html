@@ -535,9 +535,12 @@
                     <span class="icon">1v1</span>
                     <span class="label">單挑模式</span>
                 </div>
-                <div class="mode-select-btn" id="btn-mode-ranked" style="border-color:#f3c654;">
-                    <span class="icon" style="color:#f3c654;">🏆</span>
-                    <span class="label" style="color:#f3c654;">排位賽</span>
+                <div style="display:flex; flex-direction:column; align-items:center; gap:3px;">
+                    <div class="mode-select-btn" id="btn-mode-ranked" style="border-color:#f3c654;">
+                        <span class="icon" style="color:#f3c654;">🏆</span>
+                        <span class="label" style="color:#f3c654;">排位賽</span>
+                    </div>
+                    <span id="ranked-record-label" style="font-size:0.7rem; color:#94a3b8; white-space:nowrap;">戰績 0勝0敗</span>
                 </div>
                 <div class="start-match-btn" id="btn-start-match">
                     <span class="start-text">START</span>
@@ -555,6 +558,26 @@
             <div style="display:flex; gap:14px; padding:14px; flex-wrap:wrap;">
                 <div id="chal-grid" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; flex:1 1 260px;"></div>
                 <div id="chal-detail" style="flex:1 1 220px; color:#e2e8f0; display:flex; flex-direction:column; gap:8px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="ranked-diff-screen" class="pick-screen-overlay hidden">
+        <div class="pick-top-bar">
+            <div class="pick-tabs"><span class="active">排位賽・選擇 AI 難度</span></div>
+            <button class="pick-cancel-btn" id="btn-ranked-diff-back">取消 ✕</button>
+        </div>
+        <div style="flex:1; display:flex; align-items:center; justify-content:center;">
+            <div class="ai-diff-box" style="width:320px;">
+                <div class="ai-diff-title">⚙️ AI 屬性倍率（血量／傷害）</div>
+                <div class="ai-diff-grid" id="ranked-diff-grid" style="grid-template-columns: repeat(1, 1fr); gap:10px;">
+                    <div class="ai-diff-btn" data-mult="0.8" data-name="弱" style="padding:14px;">弱 *0.8</div>
+                    <div class="ai-diff-btn active" data-mult="1.0" data-name="中" style="padding:14px;">中 *1.0</div>
+                    <div class="ai-diff-btn" data-mult="1.2" data-name="強" style="padding:14px;">強 *1.2</div>
+                    <div class="ai-diff-btn" data-mult="1.5" data-name="怪物" style="padding:14px;">怪物 *1.5</div>
+                    <div class="ai-diff-btn" data-mult="2.0" data-name="自虐" style="padding:14px;">自虐 *2.0</div>
+                </div>
+                <button class="pick-confirm-btn" id="btn-ranked-diff-confirm" style="margin-top:14px; width:100%;">確 定</button>
             </div>
         </div>
     </div>
@@ -856,6 +879,13 @@ function initUserData() {
     if (saved) { try { currentUserData = JSON.parse(saved); } catch (e) {} }
     else { currentUserData.userId = 'guest_' + Math.random().toString(36).substr(2, 9); saveUserData(); }
     updateUserProfileUI();
+    updateRankedRecordUI();
+}
+function updateRankedRecordUI() {
+    const el = document.getElementById('ranked-record-label');
+    if (!el) return;
+    const r = currentUserData.rankedRecord || { wins: 0, losses: 0 };
+    el.innerText = `戰績 ${r.wins}勝${r.losses}敗`;
 }
 
 function saveUserData() { localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(currentUserData)); }
@@ -916,7 +946,16 @@ window.addEventListener('DOMContentLoaded', () => {
     buildHeroSelectGrid();
     bindClick('btn-mode-1v1', () => openHeroPick());
     bindClick('btn-start-match', () => openHeroPick());
-    bindClick('btn-mode-ranked', () => openRankedBp());
+    bindClick('btn-mode-ranked', () => openRankedDiffScreen());
+    bindClick('btn-ranked-diff-back', () => rankedDiffCancel());
+    bindClick('btn-ranked-diff-confirm', () => rankedDiffConfirm());
+    document.querySelectorAll('#ranked-diff-grid .ai-diff-btn').forEach(btn => {
+        bindClickElement(btn, () => {
+            document.querySelectorAll('#ranked-diff-grid .ai-diff-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            rankedDiffChoice = { mult: parseFloat(btn.dataset.mult), name: btn.dataset.name };
+        });
+    });
     bindClick('btn-bp-back', () => bpCancel());
     bindClick('bp-challenger-slot', () => openChallengerModal());
     bindClick('btn-confirm-hero', () => confirmStartGame());
@@ -2004,113 +2043,167 @@ function applyChallengerHud() {
 
 // ================= 排位賽：BP（禁用／選用）=================
 let rankedMode = false;
-let rankedLineup = null;   // { blue:[k,k,k], red:[k,k,k] }
+let rankedLineup = null;   // { blue:[k,k,k], red:[k,k,k], humanSlot }
 let bpState = null;
-function bpBuildTurns() {
-    let turns = [];
-    for (let i = 0; i < 3; i++) { turns.push({ phase: 'ban', team: 'blue', slot: i }); turns.push({ phase: 'ban', team: 'red', slot: i }); }
-    for (let i = 0; i < 3; i++) { turns.push({ phase: 'pick', team: 'blue', slot: i }); turns.push({ phase: 'pick', team: 'red', slot: i }); }
-    return turns;
+let rankedDiffChoice = { mult: 1.0, name: '中' };
+function openRankedDiffScreen() {
+    rankedDiffChoice = { mult: 1.0, name: '中' };
+    document.querySelectorAll('#ranked-diff-grid .ai-diff-btn').forEach(b => b.classList.toggle('active', b.dataset.mult === '1.0'));
+    document.getElementById('menu-screen').classList.add('hidden');
+    document.getElementById('ranked-diff-screen').classList.remove('hidden');
 }
-function bpCurrentTurn() { return bpState.turns[bpState.idx]; }
+function rankedDiffCancel() {
+    document.getElementById('ranked-diff-screen').classList.add('hidden');
+    document.getElementById('menu-screen').classList.remove('hidden');
+}
+function rankedDiffConfirm() {
+    document.getElementById('ranked-diff-screen').classList.add('hidden');
+    openRankedBp();
+}
+function bpShuffle(arr) { arr = arr.slice(); for (let i = arr.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
 function bpAvailablePool() {
     let taken = new Set(bpState.bannedSet);
-    bpState.picks.blue.concat(bpState.picks.red).forEach(k => { if (k) taken.add(k); });
+    bpState.seats.forEach(s => { if (s.pick) taken.add(s.pick); });
     return Object.keys(HERO_DB).filter(k => !taken.has(k));
 }
-function bpClearTimer() { if (bpState && bpState.timerId) { clearInterval(bpState.timerId); bpState.timerId = null; } }
+function bpSideLabel(side) { return side === 'human' ? bpState.humanColorName : bpState.aiColorName; }
+function bpTimerClear() { if (bpState && bpState.timerId) { clearInterval(bpState.timerId); bpState.timerId = null; } bpState && bpState.aiTimeouts && bpState.aiTimeouts.forEach(id => clearTimeout(id)); if (bpState) bpState.aiTimeouts = []; }
 function bpRender() {
     if (!bpState) return;
-    const t = bpState.idx < bpState.turns.length ? bpCurrentTurn() : null;
     const banner = document.getElementById('bp-banner');
     if (banner) {
-        if (!t) banner.innerText = '陣容確認中…';
-        else {
-            let who = (t.team === 'blue' && t.slot === 0) ? '請您' : ((t.team === 'blue') ? '藍方 AI 隊友' : '紅方 AI');
-            banner.innerText = `${who}${t.phase === 'ban' ? '禁用英雄' : '選擇英雄'}`;
-        }
+        if (bpState.phase === 'ban') banner.innerText = `所有人同時禁用英雄中（一人限禁 1 隻）`;
+        else if (bpState.phase === 'pick') {
+            let t = bpState.pickOrder[bpState.pickIdx];
+            banner.innerText = t ? `${t.isHuman ? '請您' : bpSideLabel(t.side) + ' AI'}選擇英雄` : '陣容確認中…';
+        } else banner.innerText = '陣容確認中…';
     }
-    ['blue', 'red'].forEach(team => {
-        const box = document.getElementById(`bp-side-${team}`);
+    const tEl = document.getElementById('bp-timer');
+    if (tEl) tEl.innerText = Math.max(0, Math.ceil(bpState.timeLeft));
+    const render = (side, boxId, label, color) => {
+        const box = document.getElementById(boxId);
         if (!box) return;
-        box.querySelectorAll('.bp-slot').forEach(e => e.remove());
-        for (let i = 0; i < 3; i++) {
-            let ban = bpState.bans.filter(b => b.team === team)[i];
+        box.innerHTML = `<div style="color:${color}; font-weight:bold; text-align:center;">${label}</div>`;
+        bpState.seats.filter(s => s.side === side).forEach(s => {
             let d = document.createElement('div');
-            d.className = 'bp-slot ban' + (ban ? ' filled' : '') + (t && t.phase === 'ban' && t.team === team && t.slot === i ? ' turn' : '');
-            d.innerText = ban ? `禁：${HERO_DB[ban.key].name}` : '禁用中…';
+            d.className = 'bp-slot ban' + (s.ban ? ' filled' : '');
+            d.innerText = s.ban ? `禁：${HERO_DB[s.ban].name}` : (s.isHuman ? '（你）禁用中…' : '禁用中…');
             box.appendChild(d);
-        }
-        for (let i = 0; i < 3; i++) {
-            let pk = bpState.picks[team][i];
+        });
+        bpState.seats.filter(s => s.side === side).forEach(s => {
             let d = document.createElement('div');
-            d.className = 'bp-slot' + (pk ? ' filled' : '') + (t && t.phase === 'pick' && t.team === team && t.slot === i ? ' turn' : '');
-            d.innerText = pk ? HERO_DB[pk].name : (team === 'blue' && i === 0 ? '（你）' : '選角中…');
+            let isTurn = bpState.phase === 'pick' && bpState.pickOrder[bpState.pickIdx] === s;
+            d.className = 'bp-slot' + (s.pick ? ' filled' : '') + (isTurn ? ' turn' : '');
+            d.innerText = s.pick ? HERO_DB[s.pick].name : (s.isHuman ? '（你）選角中…' : '選角中…');
             box.appendChild(d);
-        }
-    });
+        });
+    };
+    // 隨機決定哪一側顯示在左邊（藍）、哪一側在右邊（紅）
+    if (bpState.humanColorName === '藍方') { render('human', 'bp-side-blue', '藍方（你）', '#38bdf8'); render('ai', 'bp-side-red', '紅方（AI）', '#ef4444'); }
+    else { render('ai', 'bp-side-blue', '藍方（AI）', '#38bdf8'); render('human', 'bp-side-red', '紅方（你）', '#ef4444'); }
     const grid = document.getElementById('bp-hero-grid');
     if (grid) {
         grid.innerHTML = '';
         let pool = bpAvailablePool();
+        let humanSeat = bpState.seats.find(s => s.isHuman);
+        let myTurnToBan = bpState.phase === 'ban' && !humanSeat.ban;
+        let myTurnToPick = bpState.phase === 'pick' && bpState.pickOrder[bpState.pickIdx] === humanSeat;
         Object.keys(HERO_DB).forEach(key => {
             let h = HERO_DB[key];
             let div = document.createElement('div');
             let banned = bpState.bannedSet.has(key), taken = !banned && pool.indexOf(key) === -1;
             div.className = `pick-hero-thumb ${banned ? 'bp-banned' : ''} ${taken ? 'bp-taken' : ''}`;
             div.innerHTML = `<span>${h.name}</span>`;
-            if (!banned && !taken) bindClickElement(div, () => bpClickHero(key));
+            if (!banned && !taken && (myTurnToBan || myTurnToPick)) bindClickElement(div, () => bpClickHero(key));
             grid.appendChild(div);
         });
     }
 }
-function bpUpdateTimerUI() {
-    const el = document.getElementById('bp-timer');
-    if (el) el.innerText = Math.max(0, Math.ceil(bpState.timeLeft));
+function bpClickHero(key) {
+    if (!bpState) return;
+    let pool = bpAvailablePool();
+    if (pool.indexOf(key) === -1) return;
+    let humanSeat = bpState.seats.find(s => s.isHuman);
+    if (bpState.phase === 'ban' && !humanSeat.ban) {
+        humanSeat.ban = key; bpState.bannedSet.add(key);
+        bpRender();
+        bpCheckBanDone();
+    } else if (bpState.phase === 'pick' && bpState.pickOrder[bpState.pickIdx] === humanSeat) {
+        humanSeat.pick = key;
+        bpAdvancePick();
+    }
 }
-function bpResolveTurn(key) {
-    const t = bpCurrentTurn();
-    if (t.phase === 'ban') { bpState.bans.push({ team: t.team, slot: t.slot, key }); bpState.bannedSet.add(key); }
-    else bpState.picks[t.team][t.slot] = key;
-    bpState.idx++;
-    bpAdvanceTurn();
+function bpCheckBanDone() {
+    if (bpState.seats.every(s => s.ban)) bpStartPickPhase();
 }
-function bpRandomPick() { let pool = bpAvailablePool(); return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null; }
-function bpAdvanceTurn() {
-    bpClearTimer();
-    if (!bpState || bpState.idx >= bpState.turns.length) { bpFinish(); return; }
-    const t = bpCurrentTurn();
-    bpState.isHuman = (t.team === 'blue' && t.slot === 0);
-    bpState.timeLeft = 10;
+function bpStartBanPhase() {
+    bpState.phase = 'ban';
+    bpState.timeLeft = 20;
     bpRender();
-    bpUpdateTimerUI();
+    bpState.seats.filter(s => !s.isHuman).forEach(s => {
+        let delay = 1000 + Math.random() * 17000;
+        bpState.aiTimeouts.push(setTimeout(() => {
+            if (!bpState || s.ban) return;
+            let pool = bpAvailablePool();
+            if (pool.length) { s.ban = pool[Math.floor(Math.random() * pool.length)]; bpState.bannedSet.add(s.ban); bpRender(); bpCheckBanDone(); }
+        }, delay));
+    });
     bpState.timerId = setInterval(() => {
         if (!bpState) return;
         bpState.timeLeft -= 0.1;
-        bpUpdateTimerUI();
+        bpRender();
         if (bpState.timeLeft <= 0) {
-            bpClearTimer();
-            let k = bpRandomPick();
-            if (k) bpResolveTurn(k);
+            bpTimerClear();   // 時間到：沒禁到的就維持空禁，不強制補隨機
+            bpStartPickPhase();
         }
     }, 100);
 }
-function bpClickHero(key) {
-    if (!bpState || !bpState.isHuman) return;
-    if (bpAvailablePool().indexOf(key) === -1) return;
-    bpClearTimer();
-    bpResolveTurn(key);
+const BP_PICK_COLOR_ORDER = ['blue', 'red', 'red', 'blue', 'blue', 'red'];   // 固定選角順序：藍紅紅藍藍紅
+function bpStartPickPhase() {
+    bpTimerClear();
+    bpState.phase = 'pick';
+    let humanIsBlue = bpState.humanColorName === '藍方';
+    let humanSeats = bpShuffle(bpState.seats.filter(s => s.side === 'human'));
+    let aiSeats = bpShuffle(bpState.seats.filter(s => s.side === 'ai'));
+    let hi = 0, ai = 0;
+    let order = BP_PICK_COLOR_ORDER.map(color => {
+        let wantsHuman = (color === 'blue') === humanIsBlue;
+        return wantsHuman ? humanSeats[hi++] : aiSeats[ai++];
+    });
+    bpState.pickOrder = order; bpState.pickIdx = 0;
+    bpAdvancePick(true);
+}
+function bpAdvancePick(first) {
+    bpTimerClear();
+    if (!first) bpState.pickIdx++;
+    if (bpState.pickIdx >= bpState.pickOrder.length) { bpFinish(); return; }
+    bpState.timeLeft = 10;
+    bpRender();
+    bpState.timerId = setInterval(() => {
+        if (!bpState) return;
+        bpState.timeLeft -= 0.1;
+        bpRender();
+        if (bpState.timeLeft <= 0) {
+            bpTimerClear();
+            let seat = bpState.pickOrder[bpState.pickIdx];
+            if (!seat.pick) { let pool = bpAvailablePool(); if (pool.length) seat.pick = pool[Math.floor(Math.random() * pool.length)]; }
+            bpAdvancePick();
+        }
+    }, 100);
 }
 function bpFinish() {
-    bpClearTimer();
-    selectedHeroKey = bpState.picks.blue[0] || selectedHeroKey;
-    rankedLineup = { blue: bpState.picks.blue.slice(), red: bpState.picks.red.slice() };
+    bpTimerClear();
+    let humanSlot = bpState.seats.find(s => s.isHuman).slot;
+    let blue = [null, null, null], red = [null, null, null];
+    bpState.seats.forEach(s => { (s.side === 'human' ? blue : red)[s.slot] = s.pick; });
+    selectedHeroKey = blue[humanSlot] || selectedHeroKey;
+    rankedLineup = { blue, red, humanSlot };
     document.getElementById('bp-screen').classList.add('hidden');
-    aiMultiplier = 1.0; aiDiffName = '中';
+    aiMultiplier = rankedDiffChoice.mult; aiDiffName = rankedDiffChoice.name;
     confirmStartGame();
 }
 function bpCancel() {
-    bpClearTimer(); bpState = null; rankedMode = false;
+    bpTimerClear(); bpState = null; rankedMode = false; rankedLineup = null;
     document.getElementById('bp-screen').classList.add('hidden');
     document.getElementById('menu-screen').classList.remove('hidden');
 }
@@ -2118,9 +2211,14 @@ function openRankedBp() {
     rankedMode = true; gameMode = '3v3';
     document.getElementById('menu-screen').classList.add('hidden');
     document.getElementById('bp-screen').classList.remove('hidden');
-    bpState = { turns: bpBuildTurns(), idx: 0, bans: [], picks: { blue: [null, null, null], red: [null, null, null] }, bannedSet: new Set(), timerId: null, timeLeft: 10, isHuman: false };
+    let humanSlot = Math.floor(Math.random() * 3);
+    let seats = [0, 1, 2].map(i => ({ side: 'human', slot: i, isHuman: i === humanSlot, ban: null, pick: null }))
+        .concat([0, 1, 2].map(i => ({ side: 'ai', slot: i, isHuman: false, ban: null, pick: null })));
+    let humanIsBlue = Math.random() < 0.5;   // 你這場是藍方還是紅方，隨機
+    bpState = { seats, bannedSet: new Set(), aiTimeouts: [], timerId: null, timeLeft: 20, phase: 'ban', pickOrder: [], pickIdx: 0,
+        humanColorName: humanIsBlue ? '藍方' : '紅方', aiColorName: humanIsBlue ? '紅方' : '藍方' };
     applyChallengerHud();
-    bpAdvanceTurn();
+    bpStartBanPhase();
 }
 let chalPreview = 'blink';
 function renderChallengerModal() {
@@ -2309,6 +2407,13 @@ let resultTab = 'stat';
 function showResultScreen(winnerTeam, reasonText) {
     isRunning = false;
     const win = winnerTeam === 'blue';
+    if (rankedMode) {   // 排位賽：記錄戰績（玩家永遠是藍方，所以 win 就代表玩家贏）
+        if (!currentUserData.rankedRecord) currentUserData.rankedRecord = { wins: 0, losses: 0 };
+        if (win) currentUserData.rankedRecord.wins++; else currentUserData.rankedRecord.losses++;
+        saveUserData();
+        rankedMode = false; rankedLineup = null;
+        updateRankedRecordUI();
+    }
     const titleEl = document.getElementById('result-title');
     titleEl.innerText = win ? 'VICTORY' : 'DEFEAT';
     titleEl.className = win ? 'result-title-win' : 'result-title-lose';
@@ -2476,13 +2581,16 @@ function confirmStartGame() {
         [blueTower, redTower].forEach(t => { t.maxHp = 40000; t.hp = 40000; });
         [blueTower2, redTower2].forEach(t => { t.maxHp = 30000; t.hp = 30000; });
 
+        let humanSlot = (rankedMode && rankedLineup) ? rankedLineup.humanSlot : 0;   // 排位賽：玩家在藍方的第幾個位置是 BP 時隨機決定的
+        let blueKeys = pool.slice(0, 3), redKeys = pool.slice(3, 6);
+        let allyKeys = blueKeys.filter((_, i) => i !== humanSlot);
         let sb0 = spawnPos('blue', 0), sb1 = spawnPos('blue', 1), sb2 = spawnPos('blue', 2), sr0 = spawnPos('red', 0), sr1 = spawnPos('red', 1), sr2 = spawnPos('red', 2);
-        player = new Hero(sb0.x, sb0.y, 'blue', pool[0], true, 1.0);
-        let allyA = new Hero(sb1.x, sb1.y, 'blue', pool[1], false, 1.0);
-        let allyB = new Hero(sb2.x, sb2.y, 'blue', pool[2], false, 1.0);
-        let foeA = new Hero(sr0.x, sr0.y, 'red', pool[3], false, aiMultiplier);
-        let foeB = new Hero(sr1.x, sr1.y, 'red', pool[4], false, aiMultiplier);
-        let foeC = new Hero(sr2.x, sr2.y, 'red', pool[5], false, aiMultiplier);
+        player = new Hero(sb0.x, sb0.y, 'blue', blueKeys[humanSlot], true, 1.0);
+        let allyA = new Hero(sb1.x, sb1.y, 'blue', allyKeys[0], false, 1.0);
+        let allyB = new Hero(sb2.x, sb2.y, 'blue', allyKeys[1], false, 1.0);
+        let foeA = new Hero(sr0.x, sr0.y, 'red', redKeys[0], false, aiMultiplier);
+        let foeB = new Hero(sr1.x, sr1.y, 'red', redKeys[1], false, aiMultiplier);
+        let foeC = new Hero(sr2.x, sr2.y, 'red', redKeys[2], false, aiMultiplier);
         aiHeroes = [allyA, allyB, foeA, foeB, foeC];
         aiHero = foeA;
         aiHeroes.forEach(h => runAiShopping(h));
