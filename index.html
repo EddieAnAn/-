@@ -9665,11 +9665,11 @@ function gameLoopCore() {
             ctx.save();
             if (e.suStealth) ctx.globalAlpha = 0.4;
             if (e.sjFlight) ctx.globalAlpha = 0.5;
-            {
-                let initial = '';   // 球體中間不顯示文字
-                if (e.isFrozenBlock) drawSphere3D(ctx, e.x, e.y, e.radius, '#e0f7ff', '#38bdf8', '#0b5f8a', '#bae6fd', initial);
-                else if (e.team === 'blue') drawSphere3D(ctx, e.x, e.y, e.radius, '#9be7ff', '#0288d1', '#01355a', '#00e5ff', initial);
-                else drawSphere3D(ctx, e.x, e.y, e.radius, '#ffb4b4', '#d32f2f', '#5c0a0a', '#ff5252', initial);
+            {   // 改回原本的基礎圓形（純色填滿 + 外框，不加陰影／漸層／高光）
+                ctx.fillStyle = e.isFrozenBlock ? '#38bdf8' : (e.team === 'blue' ? '#0288d1' : '#d32f2f');
+                ctx.strokeStyle = e.isFrozenBlock ? '#bae6fd' : (e.team === 'blue' ? '#00e5ff' : '#ff5252');
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
             }
 
             let ccNow = e.getTopCC ? e.getTopCC() : null;
