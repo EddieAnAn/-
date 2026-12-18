@@ -1928,6 +1928,11 @@ const HERO_DB = {
         atk: 160, atkGrowth: 12, atkInterval: 0.8, atkRecovery: 0.35, range: 60,
         skillConfig: { 1: { type: 'direction', range: 60, width: 110 }, 2: { type: 'direction', range: 150, width: 60 }, 3: { type: 'position', range: 240, circleRadius: 180 } }
     },
+    'liexing': {
+        name: '獵星', type: '法師 / 星獸契約', role: 'mage', baseHp: 5000, hpGrowth: 200,
+        atk: 150, atkGrowth: 10, atkInterval: 0.8, atkRecovery: 0.3, range: 240,
+        skillConfig: { 1: { type: 'position', range: 180, circleRadius: 0 }, 2: { type: 'position', range: 240, circleRadius: 180 }, 3: { type: 'pointing', range: 240 } }
+    },
     'yingren': {
         name: '影刃', type: '刺客 / 殘影印記', role: 'assassin', baseHp: 8400, hpGrowth: 300,
         atk: 170, atkGrowth: 12, atkInterval: 0.55, atkRecovery: 0.2, range: 60,
@@ -2854,6 +2859,8 @@ document.querySelectorAll('.skill-btn').forEach(btn => {
             cfg = player.dxUlt ? { type: 'range', range: 0 } : { type: 'position', range: 240, circleRadius: 75 };
         } else if (player.heroKey === 'darxi' && skillId === 2) {
             cfg = { type: 'position', range: 240, circleRadius: player.dxEnh2 ? 100 : 75 };
+        } else if (player.heroKey === 'liexing') {
+            cfg = lxAimCfg(player, skillId);
         } else if (player.heroKey === 'yingren') {
             cfg = yhAimCfg(player, skillId);
         } else if (player.heroKey === 'xinglu') {
@@ -3456,6 +3463,77 @@ class Minion extends Entity {
     }
 }
 
+class StarBeast extends Minion {   // 獵星的星獸：繼承 Minion 才能沿用遊戲裡既有的畫面繪製／視野／被攻擊判定
+    constructor(owner, x, y, big) {
+        super(x, y, owner.team, 'beast');
+        this.radius = big ? 24 : 16;
+        this.owner = owner;
+        this.big = !!big;
+        let mAtk = owner.getFullStats().mAtk;
+        this.maxHp = this.hp = big ? (3000 + mAtk * 1.2) : (1000 + mAtk * 1.0);
+        this.atkCooldown = 0;
+        this.speedBoostT = 0;
+        this.domainT = 0;
+        this._curTarget = null;
+    }
+    update() {
+        if (!this.alive) return;
+        if (!this.owner || !this.owner.alive) { this.alive = false; this.hp = 0; return; }
+        if (this.speedBoostT > 0) this.speedBoostT -= 1 / 60;
+        if (this.domainT > 0) this.domainT -= 1 / 60;
+        if (this.isStunned) { if (this.atkCooldown > 0) this.atkCooldown--; return; }
+        let leash = this.big ? 500 : 480;
+        let forced = this.owner.lxTarget;
+        let target = (forced && forced.alive && !forced.isUntargetable && !forced.suStealth && Math.hypot(forced.x - this.owner.x, forced.y - this.owner.y) <= leash) ? forced : null;
+        if (!target) {
+            let best = null, bd = 1e9;
+            entities.forEach(e => {
+                if (!(e instanceof Hero) || !e.alive || e.team === this.team || e.isUntargetable || e.suStealth) return;
+                let d = Math.hypot(e.x - this.owner.x, e.y - this.owner.y);
+                if (d <= leash && d < bd) { bd = d; best = e; }
+            });
+            target = best;
+        }
+        this._curTarget = target;
+        if (this.atkCooldown > 0) this.atkCooldown--;
+        if (!target) {   // 沒有可打的敵人：跟著獵星附近飄
+            let d = Math.hypot(this.owner.x - this.x, this.owner.y - this.y);
+            if (d > 80) { let ang = Math.atan2(this.owner.y - this.y, this.owner.x - this.x); this.x += Math.cos(ang) * 2.4; this.y += Math.sin(ang) * 2.4; }
+            return;
+        }
+        let dist = Math.hypot(target.x - this.x, target.y - this.y);
+        if (dist <= this.radius + target.radius + 60) {
+            if (this.atkCooldown <= 0) {
+                let interval = (this.domainT > 0) ? (1 / 1.5) : 1.0;   // 星域內：攻速 +50%
+                this.atkCooldown = Math.round(interval * 60);
+                lxBeastAttack(this, target);
+            }
+        } else {
+            let ang = Math.atan2(target.y - this.y, target.x - this.x);
+            let sp = (this.speedBoostT > 0 ? 3.12 : 2.4);
+            if (this.isSlowed && !this.isSuperArmor) sp *= (1 - (this.slowFactor || 0.4));
+            let nx = this.x + Math.cos(ang) * sp, ny = this.y + Math.sin(ang) * sp;
+            let c = clampPosition(nx, ny, this.radius); this.x = c.x; this.y = c.y;
+        }
+    }
+    onDeath(sourceTeam, attackerEntity) {
+        if (this.big) {
+            let t = this.owner && this.owner.lxTarget;
+            if (t) {
+                let mAtk = this.owner.getFullStats().mAtk, lv = lxLv(this.owner, 3);
+                let dmg = calcRandomDmg(300 + (lv - 1) * 50 + mAtk * 0.7);
+                zxEnemyList(this.team, t.x, t.y, 150).forEach(e => {
+                    e.takeDamage(dmg, this.team, 'magical', this.owner);
+                    damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(dmg)}`, color: '#c084fc', life: 0.8 });
+                });
+            }
+            if (this.owner) this.owner.lxBigBeast = null;
+        } else {
+            if (attackerEntity instanceof Hero && attackerEntity.team === sourceTeam) attackerEntity.gainExpAndGold(0, 2);   // 每隻星獸 2 塊錢
+            if (this.owner) this.owner.lxBeastCount = Math.max(0, (this.owner.lxBeastCount || 0) - 1);
+        }
+    }
+}
 class Hero extends Entity {
     constructor(x, y, team, heroKey, isPlayer, statMultiplier = 1.0) {
         let data = HERO_DB[heroKey];
@@ -5346,6 +5424,7 @@ function getHeroPassiveBarInfo(h) {
     if (h.heroKey === 'darxi') { let full = !!(h.dxEnh1 || h.dxEnh2); return { ratio: full ? 1 : (h.dxEnergy || 0) / 10, segments: 10, color: '#a855f7', label: full ? '能量 10/10（強化中）' : `能量 ${h.dxEnergy || 0}/10` }; }
     if (h.heroKey === 'xinglu') return { ratio: (h.xlRes || 0) / 3, segments: 3, color: '#a5b4fc', label: `共鳴 ${h.xlRes || 0}/3` };
     if (h.heroKey === 'ligang') return { ratio: (h.lgCharges || 0) / lgMaxCharges(h), segments: lgMaxCharges(h), color: '#c084fc', label: `大招存能 ${h.lgCharges || 0}/${lgMaxCharges(h)}` };
+    if (h.heroKey === 'liexing') return { ratio: (h.lxBeastCount || 0) / 5, segments: 5, color: '#a78bfa', label: `星獸 ${h.lxBeastCount || 0}/5` };
     if (h.heroKey === 'zhuxing') return { ratio: (h.zxString || 0) / 2, segments: 2, color: '#7dd3fc', label: `${h.zxStance === 'near' ? '近月' : '遠月'} · 弦力 ${h.zxString || 0}/2` };
     if (h.heroKey === 'kegelus') return { ratio: (h.kgStacks || 0) / 6, segments: 6, color: '#38bdf8', label: `連擊 ${h.kgStacks || 0}/6` };
     if (h.heroKey === 'duanyue') return { ratio: (h.dyMountain || 0) / 100, segments: 5, color: (h.dyMountain || 0) >= 100 ? '#fde047' : '#d97706', label: `山勢 ${Math.floor(h.dyMountain || 0)}/100` };
@@ -6443,6 +6522,132 @@ function yhWorldTick() {
         }
     });
 }
+
+// ================= 獵星（星獸契約） =================
+let lxBeasts = [];
+function lxCds(h) { return h.isPlayer ? skillCooldowns : h.aiCds; }
+function lxLv(h, id) { return (h.isPlayer ? skillLevels[id] : (h.aiLvls ? h.aiLvls[id] : 1)) || 1; }
+function lxCdr(h) { return 1 - (h.equipBonuses.cdr || 0); }
+function lxAddMark(owner, target) {   // 狩獵標記：最多 3 層，持續 5 秒，掛在目標身上（記住是哪個獵星標記的）
+    if (!(target instanceof Hero)) return;
+    if (target.lxOwner && target.lxOwner !== owner) { target.lxMarks = 0; }   // 不同獵星的標記不互相疊加
+    target.lxOwner = owner;
+    target.lxMarks = Math.min(3, (target.lxMarks || 0) + 1);
+    target.lxMarkT = 5;
+}
+function lxMarkMult(owner, target) {   // 獵星本人及星獸對已標記目標的傷害加成：每層 +5%
+    if (!(target instanceof Hero) || target.lxOwner !== owner) return 1;
+    return 1 + 0.05 * (target.lxMarks || 0);
+}
+function lxBeastAttack(beast, target) {
+    let owner = beast.owner, mAtk = owner.getFullStats().mAtk;
+    let base = beast.big ? (250 + (lxLv(owner, 3) - 1) * 40 + mAtk * 0.6) : (120 + (lxLv(owner, 1) - 1) * 15 + mAtk * 0.35);
+    let dmg = calcRandomDmg(base * lxMarkMult(owner, target));
+    target.takeDamage(dmg, owner.team, 'magical', owner);
+    applyEquipmentSkillHitBonus(owner, target);
+    applyEquipmentBasicAttackBonus(owner, target, owner.getEffectiveAtk ? owner.getEffectiveAtk() : 0);
+    damageTexts.push({ x: target.x, y: target.y - 35 - (beast.big ? 10 : 0), value: `${Math.floor(dmg)}`, color: '#c084fc', life: 0.8 });
+    lxAddMark(owner, target);
+    // 集中攻擊：同一時間有 2 隻以上星獸打同一目標，這些星獸獲得 2 秒 +30% 移動速度
+    let pack = lxBeasts.filter(b => b.owner === owner && b.alive && b._curTarget === target);
+    if (pack.length >= 2) pack.forEach(b => { b.speedBoostT = 2; });
+    if (beast.big && (target.lxMarks || 0) >= 3 && target.lxOwner === owner && !owner.lxUltConsumed) {
+        owner.lxUltConsumed = true;   // 吞噬標記：此效果每次大招只能觸發一次
+        let ex = calcRandomDmg(400 + (lxLv(owner, 3) - 1) * 80 + mAtk * 1.0);
+        target.takeDamage(ex, owner.team, 'magical', owner);
+        damageTexts.push({ x: target.x + 14, y: target.y - 58, value: `吞噬 ${Math.floor(ex)}`, color: '#ffffff', life: 1.0 });
+        target.lxMarks = 0; target.lxMarkT = 0;
+        beast.atkCooldown = 0;
+        gameTimeout(() => { if (beast.alive && target.alive) lxBeastAttack(beast, target); }, 60);   // 立即再攻擊一次
+    }
+}
+function lxCastS1(h, x, y, mAtk) {
+    let cds = lxCds(h);
+    if (cds[1] > 0 || (h.lxBeastCount || 0) >= 5) return;
+    let lv = lxLv(h, 1);
+    cds[1] = 2 - (lv - 1) * 0.1;   // 每升一級 -0.1 秒；充能系統見 lxWorldTick
+    let b = new StarBeast(h, x, y, false);
+    entities.push(b); lxBeasts.push(b);
+    h.lxBeastCount = (h.lxBeastCount || 0) + 1;
+    let dmg = calcRandomDmg(200 + (lv - 1) * 30 + mAtk * 0.5);
+    zxEnemyList(h.team, x, y, 90).forEach(e => { e.takeDamage(dmg, h.team, 'magical', h); damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(dmg)}`, color: '#c084fc', life: 0.8 }); });
+    skillEffects.push({ x: x, y: y, life: 0.4, size: 90, color: 'rgba(192, 132, 252, 0.4)', team: h.team });
+}
+function lxCastS2(h, x, y, customDist, mAtk) {
+    let cds = lxCds(h);
+    if (h.lxZone) {   // 再次施放：移動星域到新位置，沿途造成傷害
+        let z = h.lxZone, ox = z.x, oy = z.y, lv = lxLv(h, 2);
+        let dmg = calcRandomDmg(150 + (lv - 1) * 20 + mAtk * 0.4), hit = new Set();
+        entities.forEach(e => {
+            if (!(e instanceof Hero) || !e.alive || e.team === h.team || hit.has(e)) return;
+            if (xlSegDist(e.x, e.y, ox, oy, x, y) <= z.r + e.radius) { hit.add(e); e.takeDamage(dmg, h.team, 'magical', h); damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(dmg)}`, color: '#c084fc', life: 0.8 }); }
+        });
+        z.x = x; z.y = y;
+        return;
+    }
+    if (cds[2] > 0) return;
+    cds[2] = 5 - (lxLv(h, 2) - 1) * 0.4;
+    h.lxZone = { x: x, y: y, r: 180, left: 4, owner: h };
+}
+function lxCastS3(h, pointedTarget, mAtk) {
+    let cds = lxCds(h);
+    if (cds[3] > 0 || h.lxBigBeast) return;
+    let t = pointedTarget;
+    if (!(t instanceof Hero) || !t.alive || t.team === h.team) {
+        let bd = 1e9; t = null;
+        entities.forEach(e => { if (e instanceof Hero && e.alive && e.team !== h.team && !e.isUntargetable && !e.suStealth) { let d = Math.hypot(e.x - h.x, e.y - h.y); if (d <= 240 + e.radius && d < bd) { bd = d; t = e; } } });
+    }
+    if (!t) return;
+    cds[3] = 40 - (lxLv(h, 3) - 1) * 4;
+    h.lxTarget = t; h.lxUltConsumed = false;
+    let b = new StarBeast(h, h.x, h.y, true);
+    entities.push(b); lxBeasts.push(b);
+    h.lxBigBeast = b;
+    h.setStatus('終焉星獸・吞噬', 0.01);   // 只用來顯示一下名稱，實際沒有固定時限
+    damageTexts.push({ x: h.x, y: h.y - 60, value: '終焉星獸現身！', color: '#a78bfa', life: 1.2 });
+}
+function lxAimCfg(h, id) {
+    if (id === 1) return { type: 'position', range: 180, circleRadius: 0 };
+    if (id === 2) return { type: 'position', range: 240, circleRadius: 180 };
+    return { type: 'pointing', range: 240 };
+}
+function lxWorldTick() {
+    const dt = 1 / 60;
+    entities.forEach(e => {
+        if ((e.lxMarkT || 0) > 0) { e.lxMarkT -= dt; if (e.lxMarkT <= 0) { e.lxMarks = 0; e.lxMarkT = 0; e.lxOwner = null; } }
+        if (!(e instanceof Hero) || e.heroKey !== 'liexing') return;
+        if (!e.alive) {   // 獵星死亡後所有星獸消失
+            lxBeasts.filter(b => b.owner === e).forEach(b => { b.alive = false; b.hp = 0; });
+            e.lxBeastCount = 0; e.lxBigBeast = null; e.lxZone = null; e.lxTarget = null;
+            return;
+        }
+        // 充能：一技每 6 秒恢復 1 次、二技每 8 秒恢復 1 次，最多各 3 個，受冷卻縮減影響
+        let cdr = lxCdr(e);
+        e.lxC1 = Math.min(3, (e.lxC1 === undefined ? 3 : e.lxC1));
+        e.lxC2 = Math.min(3, (e.lxC2 === undefined ? 3 : e.lxC2));
+        if (e.lxZone) { e.lxZone.left -= dt; if (e.lxZone.left <= 0) e.lxZone = null; }
+        if (e.lxZone) {
+            lxBeasts.filter(b => b.owner === e && b.alive).forEach(b => { b.domainT = (Math.hypot(b.x - e.lxZone.x, b.y - e.lxZone.y) <= e.lxZone.r) ? 0.3 : Math.max(0, b.domainT - dt); });
+            zxEnemyList(e.team, e.lxZone.x, e.lxZone.y, e.lxZone.r).forEach(v => { v.isSlowed = true; v.slowFactor = Math.max(v.slowFactor || 0, 0.25); });
+        }
+        // 星域內的目標被星獸攻擊時的額外傷害，掛在這裡做（每 0.5 秒一次）
+        if (e.lxZone) {
+            e.lxZoneTick = (e.lxZoneTick || 0) - dt;
+            if (e.lxZoneTick <= 0) {
+                e.lxZoneTick = 0.5;
+                zxEnemyList(e.team, e.lxZone.x, e.lxZone.y, e.lxZone.r).forEach(v => {
+                    let nearBeast = lxBeasts.some(b => b.owner === e && b.alive && b._curTarget === v && Math.hypot(b.x - v.x, b.y - v.y) < 100);
+                    if (nearBeast) {
+                        let dmg = calcRandomDmg(100 + (lxLv(e, 2) - 1) * 15 + e.getFullStats().mAtk * 0.3);
+                        v.takeDamage(dmg, e.team, 'magical', e);
+                        damageTexts.push({ x: v.x, y: v.y - 46, value: `${Math.floor(dmg)}`, color: '#e9d5ff', life: 0.7 });
+                    }
+                });
+            }
+        }
+    });
+}
+
 // ===== 凱格路士 =====
 function kgAddAquarium(h, n) {
     h.kgAquarium = (h.kgAquarium || 0) + n;
@@ -7522,6 +7727,15 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
         }
         updateSkillUI();
         updateStatusBuffBar();
+        return;
+    }
+
+    if (heroKey === 'liexing') {
+        let lxM = player.getFullStats().mAtk;
+        if (skillId === 1) lxCastS1(player, player.x + dirX * Math.min(customDist || 180, 180), player.y + dirY * Math.min(customDist || 180, 180), lxM);
+        else if (skillId === 2) lxCastS2(player, player.x + dirX * Math.min(customDist || 240, 240), player.y + dirY * Math.min(customDist || 240, 240), customDist, lxM);
+        else lxCastS3(player, pointedTarget, lxM);
+        updateSkillUI();
         return;
     }
 
@@ -8993,6 +9207,10 @@ function updateStatusBuffBar() {
         if (player.zx2) items.push({ name: '二技能·第二階段', icon: '二技', timer: Math.max(0, player.zx2.t), border: '#0ea5e9', color: '#7dd3fc' });
         if (player.zxUlt) items.push({ name: `萬星歸弦·第${player.zxUlt.stage}階段`, icon: '大招', timer: Math.max(0, player.zxUlt.stT || 0), border: '#a78bfa', color: '#ddd6fe' });
     }
+    if (player.heroKey === 'liexing') {
+        if (player.lxZone) items.push({ name: '星域牽引', icon: '星域', timer: Math.max(0, player.lxZone.left), border: '#a78bfa', color: '#e9d5ff' });
+        if (player.lxBigBeast && player.lxBigBeast.alive) items.push({ name: `終焉星獸（${Math.floor(player.lxBigBeast.hp)} HP）`, icon: '巨獸', timer: 0, border: '#7c3aed', color: '#ddd6fe' });
+    }
     if (player.heroKey === 'kegelus') {
         if ((player.kgAquarium || 0) > 0) items.push({ name: `水族館 ${player.kgAquarium}層`, icon: `${player.kgAquarium}層`, timer: 0, border: '#0ea5e9', color: '#7dd3fc' });
         if ((player.kgStacks || 0) > 0) items.push({ name: `連擊 ${player.kgStacks}層`, icon: '連擊', timer: Math.max(0, player.kgStackT || 0), border: '#38bdf8', color: '#bae6fd' });
@@ -9092,6 +9310,14 @@ function updateSkillUI() {
     if (challengerCooldown > 0) { cdChal.classList.remove('hidden'); cdChal.innerText = Math.ceil(challengerCooldown); }
     else { cdChal.classList.add('hidden'); }
 
+    if (player.heroKey === 'liexing') {
+        [1, 2].forEach(id => {
+            let chEl = document.getElementById(`charge-${id}`), swEl = document.getElementById(`sweep-${id}`);
+            if (!chEl || !swEl) return;
+            let n = id === 1 ? (player.lxC1 === undefined ? 3 : player.lxC1) : (player.lxC2 === undefined ? 3 : player.lxC2);
+            chEl.classList.remove('hidden'); swEl.classList.remove('hidden'); chEl.innerText = n;
+        });
+    }
     for (let i = 1; i <= 3; i++) {
         let chEl = document.getElementById(`charge-${i}`), swEl = document.getElementById(`sweep-${i}`);
         if (!chEl || !swEl) continue;
@@ -9570,6 +9796,7 @@ function gameLoopCore() {
     lgWorldTick();
     xlWorldTick();
     yhWorldTick();
+    lxWorldTick();
     dxWorldTick();
     xyFoxOrbTick();
     sjWorldTick();
@@ -9979,6 +10206,12 @@ function gameLoopCore() {
 
             ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center';
             ctx.fillText(e.type === 'core' ? '主堡' : (e.type === 'fountain' ? '溫泉塔' : '防禦塔'), e.x, e.y + 4);
+        } else if (e instanceof StarBeast && e.alive) {
+            ctx.fillStyle = e.big ? '#7c3aed' : (e.team === 'blue' ? '#38bdf8' : '#f87171');
+            ctx.beginPath(); ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 2; ctx.stroke();
+            ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(e.big ? '王' : '獸', e.x, e.y + 4);
         } else if (e instanceof Minion && e.alive) {
             ctx.fillStyle = e.team === 'blue' ? '#00d2ff' : '#ff4444';
             ctx.beginPath(); ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2); ctx.fill();
