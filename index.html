@@ -3470,7 +3470,7 @@ class StarBeast extends Minion {   // 獵星的星獸：繼承 Minion 才能沿�
         this.owner = owner;
         this.big = !!big;
         let mAtk = owner.getFullStats().mAtk;
-        this.maxHp = this.hp = big ? (3000 + mAtk * 1.2) : (1000 + mAtk * 1.0);
+        this.maxHp = this.hp = big ? (6000 + mAtk * 2.0) : (2500 + mAtk * 1.0);
         this.atkCooldown = 0;
         this.speedBoostT = 0;
         this.domainT = 0;
@@ -3483,16 +3483,12 @@ class StarBeast extends Minion {   // 獵星的星獸：繼承 Minion 才能沿�
         if (this.domainT > 0) this.domainT -= 1 / 60;
         if (this.isStunned) { if (this.atkCooldown > 0) this.atkCooldown--; return; }
         let leash = this.big ? 500 : 480;
-        let forced = this.owner.lxTarget;
-        let target = (forced && forced.alive && !forced.isUntargetable && !forced.suStealth && Math.hypot(forced.x - this.owner.x, forced.y - this.owner.y) <= leash) ? forced : null;
-        if (!target) {
-            let best = null, bd = 1e9;
-            entities.forEach(e => {
-                if (!(e instanceof Hero) || !e.alive || e.team === this.team || e.isUntargetable || e.suStealth) return;
-                let d = Math.hypot(e.x - this.owner.x, e.y - this.owner.y);
-                if (d <= leash && d < bd) { bd = d; best = e; }
-            });
-            target = best;
+        let target;
+        if (this.big) {   // 大型星獸：只認準大招指定的那一個目標，沒有其他優先序
+            let forced = this.owner.lxTarget;
+            target = (forced && forced.alive && !forced.isUntargetable && !forced.suStealth && Math.hypot(forced.x - this.owner.x, forced.y - this.owner.y) <= leash) ? forced : null;
+        } else {
+            target = lxBeastTarget(this.owner, leash);
         }
         this._curTarget = target;
         if (this.atkCooldown > 0) this.atkCooldown--;
@@ -3502,9 +3498,9 @@ class StarBeast extends Minion {   // 獵星的星獸：繼承 Minion 才能沿�
             return;
         }
         let dist = Math.hypot(target.x - this.x, target.y - this.y);
-        if (dist <= this.radius + target.radius + 60) {
+        if (dist <= this.radius + target.radius + 20) {
             if (this.atkCooldown <= 0) {
-                let interval = (this.domainT > 0) ? (1 / 1.5) : 1.0;   // 星域內：攻速 +50%
+                let interval = (this.domainT > 0) ? (0.5 / 1.5) : 0.5;   // 星域內：攻速 +50%
                 this.atkCooldown = Math.round(interval * 60);
                 lxBeastAttack(this, target);
             }
@@ -4357,8 +4353,9 @@ function sjDash(h) {   // 三技的一段位移（150）
     let collided = false, hitEnemy = false;
     entities.forEach(e => {
         if (e.alive && e.team !== h.team && !(e instanceof Building) && !e.isUntargetable && inDirRect(e, ox, oy, dx, dy, 150, 50 + e.radius)) {
-            let d = calcRandomDmg(400 + pAtk * 0.2);
-            e.takeDamage(d, h.team, 'physical', h);
+            let pMAtk = h.getFullStats().mAtk;
+            let d = calcRandomDmg(200 + pMAtk * 0.1);
+            e.takeDamage(d, h.team, 'magical', h);
             damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(d)}`, color: '#fbbf24', life: 0.8 });
             collided = true; hitEnemy = true;
         }
@@ -4503,7 +4500,7 @@ function sjWorldTick() {
                 if (Math.hypot(t.x - b.x, t.y - b.y) <= t.radius + 10) {
                     let cnt = (b.owner.sjHits && b.owner.sjHits.get(t)) || 0;
                     if (b.owner.sjHits) b.owner.sjHits.set(t, cnt + 1);
-                    let d = calcRandomDmg((1000 + b.mAtk * 0.5) * Math.max(0, 1 - 0.1 * cnt));   // 重複命中每次 -10% 傷害
+                    let d = calcRandomDmg((600 + b.mAtk * 0.5) * Math.max(0, 1 - 0.1 * cnt));   // 重複命中每次 -10% 傷害
                     t.takeDamage(d, b.team, 'magical', b.owner);
                     damageTexts.push({ x: t.x, y: t.y - 40, value: `${Math.floor(d)}`, color: '#c084fc', life: 0.8 });
                     dead = true;
@@ -6539,9 +6536,24 @@ function lxMarkMult(owner, target) {   // 獵星本人及星獸對已標記目�
     if (!(target instanceof Hero) || target.lxOwner !== owner) return 1;
     return 1 + 0.05 * (target.lxMarks || 0);
 }
+function lxBeastTarget(owner, leash) {
+    let lt = owner.lastAtkTarget;
+    if (lt && lt.alive && lt.team !== owner.team && !lt.isUntargetable && !lt.suStealth && Math.hypot(lt.x - owner.x, lt.y - owner.y) <= leash) return lt;
+    const tiers = [e => e instanceof Hero, e => e instanceof Building, e => e instanceof Minion];
+    for (const test of tiers) {
+        let best = null, bd = 1e9;
+        entities.forEach(e => {
+            if (!e.alive || e.team === owner.team || e.isUntargetable || e.suStealth || !test(e)) return;
+            let d = Math.hypot(e.x - owner.x, e.y - owner.y);
+            if (d <= leash && d < bd) { bd = d; best = e; }
+        });
+        if (best) return best;
+    }
+    return null;
+}
 function lxBeastAttack(beast, target) {
     let owner = beast.owner, mAtk = owner.getFullStats().mAtk;
-    let base = beast.big ? (250 + (lxLv(owner, 3) - 1) * 40 + mAtk * 0.6) : (120 + (lxLv(owner, 1) - 1) * 15 + mAtk * 0.35);
+    let base = beast.big ? (250 + (lxLv(owner, 3) - 1) * 40 + mAtk * 0.6) : (120 + (lxLv(owner, 1) - 1) * 20 + mAtk * 0.3);   // 星獸每次攻擊傷害
     let dmg = calcRandomDmg(base * lxMarkMult(owner, target));
     target.takeDamage(dmg, owner.team, 'magical', owner);
     applyEquipmentSkillHitBonus(owner, target);
@@ -6563,13 +6575,14 @@ function lxBeastAttack(beast, target) {
 }
 function lxCastS1(h, x, y, mAtk) {
     let cds = lxCds(h);
-    if (cds[1] > 0 || (h.lxBeastCount || 0) >= 5) return;
+    if (cds[1] > 0 || (h.lxC1 || 0) <= 0 || (h.lxBeastCount || 0) >= 5) return;
     let lv = lxLv(h, 1);
-    cds[1] = 2 - (lv - 1) * 0.1;   // 每升一級 -0.1 秒；充能系統見 lxWorldTick
+    cds[1] = 2 - (lv - 1) * 0.1;   // 每升一級 -0.1 秒的施放間隔；另外還有獨立的充能格數（見 lxWorldTick）
+    h.lxC1--;
     let b = new StarBeast(h, x, y, false);
     entities.push(b); lxBeasts.push(b);
     h.lxBeastCount = (h.lxBeastCount || 0) + 1;
-    let dmg = calcRandomDmg(200 + (lv - 1) * 30 + mAtk * 0.5);
+    let dmg = calcRandomDmg(200 + (lv - 1) * 30 + mAtk * 0.5);   // 召喚時的範圍爆炸傷害（維持原本數值）
     zxEnemyList(h.team, x, y, 90).forEach(e => { e.takeDamage(dmg, h.team, 'magical', h); damageTexts.push({ x: e.x, y: e.y - 40, value: `${Math.floor(dmg)}`, color: '#c084fc', life: 0.8 }); });
     skillEffects.push({ x: x, y: y, life: 0.4, size: 90, color: 'rgba(192, 132, 252, 0.4)', team: h.team });
 }
@@ -6585,8 +6598,9 @@ function lxCastS2(h, x, y, customDist, mAtk) {
         z.x = x; z.y = y;
         return;
     }
-    if (cds[2] > 0) return;
+    if (cds[2] > 0 || (h.lxC2 || 0) <= 0) return;
     cds[2] = 5 - (lxLv(h, 2) - 1) * 0.4;
+    h.lxC2--;
     h.lxZone = { x: x, y: y, r: 180, left: 4, owner: h };
 }
 function lxCastS3(h, pointedTarget, mAtk) {
@@ -6623,10 +6637,14 @@ function lxWorldTick() {
         }
         // 充能：一技每 6 秒恢復 1 次、二技每 8 秒恢復 1 次，最多各 3 個，受冷卻縮減影響
         let cdr = lxCdr(e);
-        e.lxC1 = Math.min(3, (e.lxC1 === undefined ? 3 : e.lxC1));
-        e.lxC2 = Math.min(3, (e.lxC2 === undefined ? 3 : e.lxC2));
+        if (e.lxC1 === undefined) { e.lxC1 = 3; e.lxC1Prog = 0; }
+        if (e.lxC2 === undefined) { e.lxC2 = 3; e.lxC2Prog = 0; }
+        if (e.lxC1 < 3) { e.lxC1Prog += dt; if (e.lxC1Prog >= 6 * cdr) { e.lxC1Prog = 0; e.lxC1++; } } else e.lxC1Prog = 0;
+        if (e.lxC2 < 3) { e.lxC2Prog += dt; if (e.lxC2Prog >= 8 * cdr) { e.lxC2Prog = 0; e.lxC2++; } } else e.lxC2Prog = 0;
         if (e.lxZone) { e.lxZone.left -= dt; if (e.lxZone.left <= 0) e.lxZone = null; }
         if (e.lxZone) {
+            skillEffects.push({ x: e.lxZone.x, y: e.lxZone.y, life: 0.1, size: e.lxZone.r, color: 'rgba(167, 139, 250, 0.28)', team: e.team });
+            skillEffects.push({ x: e.lxZone.x, y: e.lxZone.y, life: 0.1, size: e.lxZone.r * 0.97, color: 'rgba(221, 214, 254, 0.5)', team: e.team });
             lxBeasts.filter(b => b.owner === e && b.alive).forEach(b => { b.domainT = (Math.hypot(b.x - e.lxZone.x, b.y - e.lxZone.y) <= e.lxZone.r) ? 0.3 : Math.max(0, b.domainT - dt); });
             zxEnemyList(e.team, e.lxZone.x, e.lxZone.y, e.lxZone.r).forEach(v => { v.isSlowed = true; v.slowFactor = Math.max(v.slowFactor || 0, 0.25); });
         }
@@ -6696,6 +6714,7 @@ function performAttackAs(player, mode = 'normal') {
             }
         }
     });
+    if (nearestTarget) player.lastAtkTarget = nearestTarget;   // 獵星的星獸：優先跟著主人普攻的目標打（會一直換）
 
     if (player.heroKey === 'ligang' && (player.lgLong || 0) > 0) {   // 優先鎖定被標記的目標（鎖定距離 480）
         let mk = player.lgMark;
@@ -9315,7 +9334,10 @@ function updateSkillUI() {
             let chEl = document.getElementById(`charge-${id}`), swEl = document.getElementById(`sweep-${id}`);
             if (!chEl || !swEl) return;
             let n = id === 1 ? (player.lxC1 === undefined ? 3 : player.lxC1) : (player.lxC2 === undefined ? 3 : player.lxC2);
+            let prog = id === 1 ? (player.lxC1Prog || 0) : (player.lxC2Prog || 0);
+            let full = id === 1 ? 6 * lxCdr(player) : 8 * lxCdr(player);
             chEl.classList.remove('hidden'); swEl.classList.remove('hidden'); chEl.innerText = n;
+            swEl.style.setProperty('--p', (n >= 3 ? 0 : Math.min(360, (prog / full) * 360)) + 'deg');
         });
     }
     for (let i = 1; i <= 3; i++) {
@@ -9379,6 +9401,8 @@ function updateSkillUI() {
             if (player.heroKey === 'ligang' && i === 3 && (player.lgCharges || 0) <= 0) showCd = Math.max(showCd, lgInterval(player) - (player.lgProg || 0));
             if (player.heroKey === 'sajia' && i === 2 && player.sjCharges && player.sjCharges[2] <= 0) showCd = Math.max(showCd, sjInterval(player) - player.sjProg[2]);
             if (player.heroKey === 'su' && i <= 2 && player.suCharges && player.suCharges[i] <= 0) showCd = Math.max(showCd, suInterval(player, i) - player.suProg[i]);   // 沒有存能就顯示下一發的倒數
+            if (player.heroKey === 'liexing' && i === 1 && (player.lxC1 || 0) <= 0) showCd = Math.max(showCd, 6 * lxCdr(player) - (player.lxC1Prog || 0));
+            if (player.heroKey === 'liexing' && i === 2 && (player.lxC2 || 0) <= 0) showCd = Math.max(showCd, 8 * lxCdr(player) - (player.lxC2Prog || 0));
             if (player.heroKey === 'xiaoqing' && i === 3 && player.xiaoqingS3Stage2Ready) {
                 showCd = player.xiaoqingS3Stage2Cd || 0;
             } else if (player.heroKey === 'florentino' && i === 2 && player.florentinoS2Stage > 1) {
