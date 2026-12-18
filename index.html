@@ -4162,7 +4162,9 @@ class Hero extends Entity {
     }
 
     onDeath(sourceTeam, attackerEntity) {
-        let respawnTime = Math.min(25, Math.max(4, Math.floor(4 + this.level * 1.5)));
+        let allHeroes = entities.filter(e => e instanceof Hero);   // 3v3 是六人、1v1 是兩人
+        let avgLv = allHeroes.length ? allHeroes.reduce((t, h) => t + h.level, 0) / allHeroes.length : this.level;
+        let respawnTime = Math.min(60, Math.floor(avgLv + (gameTimeSeconds / 60) * 2));   // 全場平均等級 + 遊戲分鐘數×2，上限 60 秒
         this.respawnRemaining = respawnTime;
         this.respawnTimer = respawnTime;
         this.deaths++;
