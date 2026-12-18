@@ -2523,13 +2523,13 @@ function renderRankScreen(points, res) {
         const fmt = v => v >= 0 ? `<span class="rd-plus">+${v}</span>` : `<span class="rd-minus">${v}</span>`;
         let h = `<div class="rd-row main"><span>排位積分</span>${fmt(res.delta)}</div>`;
         res.items.forEach(it => { h += `<div class="rd-row"><span>${it.label}</span>${fmt(it.value)}</div>`; });
-        h += `<div class="rd-row info"><span>結算分數</span><span>${res.score.toFixed(1)}${res.mvpMult > 1 ? `（MVP ×${res.mvpMult}）` : ''}</span></div>`;
+        h += `<div class="rd-row info"><span>結算分數</span><span>${res.score.toFixed(1)}</span></div>`;
         dEl.innerHTML = h;
         const before = rankInfo(res.before);
         if (info.id > before.id) { chEl.innerText = '晉級！'; chEl.style.color = '#fde047'; }
         else if (info.id < before.id) { chEl.innerText = '降級'; chEl.style.color = '#f87171'; }
-        else if (res.delta > 0) { chEl.innerText = `★ +${res.delta / 100}`; chEl.style.color = '#fde047'; }
-        else if (res.delta < 0) { chEl.innerText = `★ ${res.delta / 100}`; chEl.style.color = '#f87171'; }
+        else if (res.delta > 0) { chEl.innerText = `★ +${+(res.delta / 100).toFixed(2)}`; chEl.style.color = '#fde047'; }
+        else if (res.delta < 0) { chEl.innerText = `★ ${+(res.delta / 100).toFixed(2)}`; chEl.style.color = '#f87171'; }
     }
 }
 function openRankScreen(mode) {
@@ -2596,11 +2596,14 @@ function computeRankSettlement(win) {
     let score = minutes / 10 + base * dmgShare * tankShare * (part * 2) * tops;
     const best = mates.reduce((b, h) => (rate[keyOf(h)] > (b ? rate[keyOf(b)] : -1) ? h : b), null);
     let mvpMult = 1;
-    if (best === me) { mvpMult = win ? 1.5 : 1.2; score *= mvpMult; }
     const items = [{ label: win ? '勝利' : '敗北', value: win ? 100 : -100 }];
+    if (best === me) {   // MVP 只影響勝負那 100 分：勝方 ×1.5（+50），敗方少扣 20（-100 → -80）
+        mvpMult = win ? 1.5 : 1.2;
+        items.push({ label: 'MVP', value: win ? 50 : 20 });
+    }
     let medal = null;
-    if (score > 10) { medal = '金牌'; items.push({ label: '金牌', value: 100 }); }
-    if (score > 15) { medal = '頂級'; items.push({ label: '頂級', value: 200 }); }
+    if (score > 15) { medal = '頂級'; items.push({ label: '頂級', value: 200 }); }        // 頂級取代金牌：+200
+    else if (score > 10) { medal = '金牌'; items.push({ label: '金牌', value: 100 }); }
     const delta = items.reduce((a, it) => a + it.value, 0);
     const before = rankPointsNow(), after = Math.max(0, before + delta);
     return { win, score, medal, mvp: best === me, mvpMult, items, delta, before, after };
