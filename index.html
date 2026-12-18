@@ -331,6 +331,33 @@
 
         .result-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; background: rgba(5, 10, 18, 0.9); z-index: 2000; pointer-events: auto !important; }
         .result-box { background: rgba(13, 23, 38, 0.95); border: 2px solid #f3c654; border-radius: 15px; padding: 30px; text-align: center; width: 85%; max-width: 420px; pointer-events: auto !important; }
+        .result-medal { text-align:center; font-weight:900; font-size:0.95rem; color:#fde047; margin-bottom:4px; }
+        .medal-badge { display:inline-block; font-size:0.62rem; padding:0 5px; border-radius:3px; background:linear-gradient(135deg,#fde047,#f59e0b); color:#111; font-weight:900; }
+        .medal-badge.top { background:linear-gradient(135deg,#f0abfc,#a855f7); color:#fff; }
+        .rank-overlay { position:absolute; top:0; left:0; width:100%; height:100%; z-index:2100; display:flex; align-items:center; justify-content:center; background: radial-gradient(ellipse at 50% 45%, #1e3a8a 0%, #0b1730 55%, #040812 100%); color:#e2e8f0; pointer-events:auto !important; }
+        .rank-cancel { position:absolute; top:12px; right:14px; background:rgba(0,0,0,0.4); border:1px solid #64748b; color:#e2e8f0; border-radius:6px; padding:6px 12px; cursor:pointer; font-weight:bold; }
+        .rank-left { position:absolute; left:3%; top:8%; width:150px; padding:12px 10px 26px; text-align:center; background:linear-gradient(180deg,#1d4ed8,#1e3a8a); clip-path: polygon(0 0,100% 0,100% 82%,50% 100%,0 82%); border:1px solid #60a5fa; }
+        .rank-left-title { font-weight:900; font-size:1rem; color:#fff; border-bottom:1px solid rgba(255,255,255,0.25); padding-bottom:6px; margin-bottom:8px; }
+        .rank-left-pts { font-size:1.9rem; font-weight:900; color:#fff; }
+        .rank-left-pts small { font-size:1rem; color:#cbd5e1; }
+        .rank-left-sub { font-size:0.7rem; color:#cbd5e1; margin-top:2px; }
+        .rank-deltas { position:absolute; left:3%; top:calc(8% + 190px); width:190px; font-size:0.82rem; }
+        .rank-deltas .rd-row { display:flex; justify-content:space-between; padding:4px 8px; background:rgba(15,23,42,0.55); border-bottom:1px solid rgba(255,255,255,0.08); }
+        .rank-deltas .rd-row.main { font-weight:900; font-size:0.95rem; background:rgba(30,58,138,0.7); }
+        .rank-deltas .rd-row.info { color:#94a3b8; font-size:0.72rem; }
+        .rd-plus { color:#fde047; font-weight:bold; } .rd-minus { color:#f87171; font-weight:bold; }
+        .rank-center { display:flex; flex-direction:column; align-items:center; gap:8px; }
+        #rank-emblem svg { width:min(34vh, 260px); height:min(34vh, 260px); filter: drop-shadow(0 0 18px rgba(255,220,120,0.35)); }
+        .rank-stars { display:flex; align-items:center; gap:10px; font-size:1.6rem; min-height:34px; }
+        .rank-stars .st-on { color:#fcd34d; text-shadow:0 0 8px rgba(252,211,77,0.8); }
+        .rank-stars .st-off { color:#94a3b8; }
+        .rank-stars .st-num { font-size:1.5rem; font-weight:900; color:#fcd34d; }
+        .rank-name { font-size:1.15rem; font-weight:900; letter-spacing:1px; color:#bfdbfe; }
+        .rank-change { font-size:0.9rem; font-weight:900; min-height:1.2em; }
+        .rank-btns { position:absolute; bottom:7%; left:0; width:100%; display:flex; justify-content:center; gap:26px; }
+        .rank-btn { min-width:150px; padding:10px 18px; font-size:1.05rem; font-weight:900; color:#fff; border-radius:6px; cursor:pointer; border:2px solid; }
+        .rank-btn-blue { background:linear-gradient(180deg,#3b82f6,#1d4ed8); border-color:#93c5fd; }
+        .rank-btn-orange { background:linear-gradient(180deg,#fb923c,#ea580c); border-color:#fed7aa; }
         .result-title-win { font-size: 2.6rem; font-weight: 900; color: #ffd700; letter-spacing: 2px; }
 .result-wrap { width: 96%; max-width: 980px; max-height: 96%; display: flex; flex-direction: column; background: rgba(13, 23, 38, 0.97); border: 2px solid #f3c654; border-radius: 12px; padding: 10px 14px; pointer-events: auto !important; }
 .result-head { display: flex; justify-content: center; align-items: center; gap: 26px; }
@@ -499,6 +526,7 @@
                 <span id="result-red-kills" class="rs-score-red">0</span>
             </div>
             <div id="result-subtitle" class="result-sub"></div>
+            <div id="result-medal" class="result-medal hidden"></div>
             <div class="result-tabs"><button id="rs-tab-stat" class="rs-tab active">戰鬥統計</button><button id="rs-tab-detail" class="rs-tab">詳細數據</button></div>
             <div id="result-body" class="result-body"></div>
             <button class="pick-confirm-btn result-ok-btn" id="btn-back-lobby">確定</button>
@@ -562,23 +590,23 @@
         </div>
     </div>
 
-    <div id="ranked-diff-screen" class="pick-screen-overlay hidden">
-        <div class="pick-top-bar">
-            <div class="pick-tabs"><span class="active">排位賽・選擇 AI 難度</span></div>
-            <button class="pick-cancel-btn" id="btn-ranked-diff-back">取消 ✕</button>
+    <div id="rank-screen" class="rank-overlay hidden">
+        <button class="rank-cancel hidden" id="btn-rank-cancel">取消 ✕</button>
+        <div class="rank-left">
+            <div class="rank-left-title">排位積分</div>
+            <div class="rank-left-pts"><span id="rank-pts-cur">0</span><small>/100</small></div>
+            <div class="rank-left-sub">滿100分即得 <span style="color:#fde047;">★</span></div>
         </div>
-        <div style="flex:1; display:flex; align-items:center; justify-content:center;">
-            <div class="ai-diff-box" style="width:320px;">
-                <div class="ai-diff-title">⚙️ AI 屬性倍率（血量／傷害）</div>
-                <div class="ai-diff-grid" id="ranked-diff-grid" style="grid-template-columns: repeat(1, 1fr); gap:10px;">
-                    <div class="ai-diff-btn" data-mult="0.8" data-name="弱" style="padding:14px;">弱 *0.8</div>
-                    <div class="ai-diff-btn active" data-mult="1.0" data-name="中" style="padding:14px;">中 *1.0</div>
-                    <div class="ai-diff-btn" data-mult="1.2" data-name="強" style="padding:14px;">強 *1.2</div>
-                    <div class="ai-diff-btn" data-mult="1.5" data-name="怪物" style="padding:14px;">怪物 *1.5</div>
-                    <div class="ai-diff-btn" data-mult="2.0" data-name="自虐" style="padding:14px;">自虐 *2.0</div>
-                </div>
-                <button class="pick-confirm-btn" id="btn-ranked-diff-confirm" style="margin-top:14px; width:100%;">確 定</button>
-            </div>
+        <div class="rank-deltas" id="rank-deltas"></div>
+        <div class="rank-center">
+            <div id="rank-emblem"></div>
+            <div id="rank-stars" class="rank-stars"></div>
+            <div id="rank-name" class="rank-name">青銅III</div>
+            <div id="rank-change" class="rank-change"></div>
+        </div>
+        <div class="rank-btns">
+            <button class="rank-btn rank-btn-blue" id="btn-rank-continue">繼續</button>
+            <button class="rank-btn rank-btn-orange" id="btn-rank-show">炫耀一下</button>
         </div>
     </div>
 
@@ -888,7 +916,8 @@ function updateRankedRecordUI() {
     const el = document.getElementById('ranked-record-label');
     if (!el) return;
     const r = currentUserData.rankedRecord || { wins: 0, losses: 0 };
-    el.innerText = `戰績 ${r.wins}勝${r.losses}敗`;
+    const info = rankInfo(currentUserData.rankPoints || 0);
+    el.innerText = `${info.name}${info.legend ? ' ★' + info.stars : ''}｜戰績 ${r.wins}勝${r.losses}敗`;
 }
 
 function saveUserData() { localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(currentUserData)); }
@@ -949,16 +978,10 @@ window.addEventListener('DOMContentLoaded', () => {
     buildHeroSelectGrid();
     bindClick('btn-mode-1v1', () => openHeroPick());
     bindClick('btn-start-match', () => openHeroPick());
-    bindClick('btn-mode-ranked', () => openRankedDiffScreen());
-    bindClick('btn-ranked-diff-back', () => rankedDiffCancel());
-    bindClick('btn-ranked-diff-confirm', () => rankedDiffConfirm());
-    document.querySelectorAll('#ranked-diff-grid .ai-diff-btn').forEach(btn => {
-        bindClickElement(btn, () => {
-            document.querySelectorAll('#ranked-diff-grid .ai-diff-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            rankedDiffChoice = { mult: parseFloat(btn.dataset.mult), name: btn.dataset.name };
-        });
-    });
+    bindClick('btn-mode-ranked', () => openRankScreen('enter'));
+    bindClick('btn-rank-continue', () => rankContinue());
+    bindClick('btn-rank-cancel', () => rankCancel());
+    bindClick('btn-rank-show', () => rankShowOff());
     bindClick('btn-bp-back', () => bpCancel());
     bindClick('btn-bp-confirm', () => bpConfirmSelection());
     bindClick('bp-challenger-slot', () => openChallengerModal());
@@ -986,7 +1009,7 @@ document.addEventListener('touchmove', e => {
 }, { passive: false });
 bindClick('rs-tab-stat', () => { resultTab = 'stat'; document.getElementById('rs-tab-stat').classList.add('active'); document.getElementById('rs-tab-detail').classList.remove('active'); renderResultBody(); });
 bindClick('rs-tab-detail', () => { resultTab = 'detail'; document.getElementById('rs-tab-detail').classList.add('active'); document.getElementById('rs-tab-stat').classList.remove('active'); renderResultBody(); });
-    bindClick('btn-back-lobby', () => backToLobby());
+    bindClick('btn-back-lobby', () => { if (pendingRankResult) { document.getElementById('result-screen').classList.add('hidden'); openRankScreen('result'); } else backToLobby(); });
     bindClick('btn-challenger-spell', () => castChallengerSpell());
 bindClick('challenger-slot', () => openChallengerModal());
 bindClick('btn-chal-close', () => document.getElementById('challenger-modal').classList.add('hidden'));
@@ -1113,6 +1136,7 @@ function getRecommendedSubItems(hero, targetItem) {
 function buyItemForHero(hero, itemId) {
     let item = ITEM_DB[itemId];
     if (!item) return false;
+    if (rankedMode && item.category === 'test') return false;   // 排位賽不能買測試裝備
 
     if (item.isBoot && itemId !== 'boots') {
         let hasOtherBoot = hero.inventory.some(id => ITEM_DB[id] && ITEM_DB[id].isBoot && id !== 'boots');
@@ -1503,6 +1527,7 @@ function renderShopModal() {
     } else {
         items = Object.values(ITEM_DB).filter(it => currentShopCategory === 'all' || it.category === currentShopCategory);
     }
+    if (rankedMode) items = items.filter(it => it.category !== 'test');   // 排位賽沒有測試裝備
     if (!items.some(it => it.id === selectedShopItemId) && items.length > 0) {
         selectedShopItemId = items[0].id;
     }
@@ -2054,21 +2079,6 @@ function applyChallengerHud() {
 let rankedMode = false;
 let rankedLineup = null;   // { blue:[k,k,k], red:[k,k,k], humanSlot }
 let bpState = null;
-let rankedDiffChoice = { mult: 1.0, name: '中' };
-function openRankedDiffScreen() {
-    rankedDiffChoice = { mult: 1.0, name: '中' };
-    document.querySelectorAll('#ranked-diff-grid .ai-diff-btn').forEach(b => b.classList.toggle('active', b.dataset.mult === '1.0'));
-    document.getElementById('menu-screen').classList.add('hidden');
-    document.getElementById('ranked-diff-screen').classList.remove('hidden');
-}
-function rankedDiffCancel() {
-    document.getElementById('ranked-diff-screen').classList.add('hidden');
-    document.getElementById('menu-screen').classList.remove('hidden');
-}
-function rankedDiffConfirm() {
-    document.getElementById('ranked-diff-screen').classList.add('hidden');
-    openRankedBp();
-}
 function bpShuffle(arr) { arr = arr.slice(); for (let i = arr.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
 function bpAvailablePool() {
     let taken = new Set(bpState.bannedSet);
@@ -2250,7 +2260,6 @@ function bpFinish() {
     selectedHeroKey = blue[humanSlot] || selectedHeroKey;
     rankedLineup = { blue, red, humanSlot };
     document.getElementById('bp-screen').classList.add('hidden');
-    aiMultiplier = rankedDiffChoice.mult; aiDiffName = rankedDiffChoice.name;
     confirmStartGame();
 }
 function bpCancel() {
@@ -2456,34 +2465,101 @@ function drawCoreExplosion() {
     }
     ctx.restore();
 }
-let resultTab = 'stat';
-function showResultScreen(winnerTeam, reasonText) {
-    isRunning = false;
-    const win = winnerTeam === 'blue';
-    if (rankedMode) {   // 排位賽：記錄戰績（玩家永遠是藍方，所以 win 就代表玩家贏）
-        if (!currentUserData.rankedRecord) currentUserData.rankedRecord = { wins: 0, losses: 0 };
-        if (win) currentUserData.rankedRecord.wins++; else currentUserData.rankedRecord.losses++;
-        saveUserData();
-        rankedMode = false; rankedLineup = null;
-        updateRankedRecordUI();
-    }
-    const titleEl = document.getElementById('result-title');
-    titleEl.innerText = win ? 'VICTORY' : 'DEFEAT';
-    titleEl.className = win ? 'result-title-win' : 'result-title-lose';
-    document.getElementById('result-subtitle').innerText = reasonText || '';
-    { let pt = document.getElementById('result-playtime'); if (pt) { let m = Math.floor(gameTimeSeconds / 60), sc = Math.floor(gameTimeSeconds % 60); pt.innerText = `遊玩時間 ${String(m).padStart(2, '0')}:${String(sc).padStart(2, '0')}`; } }
-    resultTab = 'stat';
-    document.getElementById('rs-tab-stat').classList.add('active');
-    document.getElementById('rs-tab-detail').classList.remove('active');
-    renderResultBody();
-    document.getElementById('result-screen').classList.remove('hidden');
+// ================= 排位賽：段位系統 =================
+const RANK_TIERS = [
+    { name: '青銅', subs: 3, c1: '#e0a070', c2: '#8a5a2b' },
+    { name: '白銀', subs: 3, c1: '#f1f5f9', c2: '#94a3b8' },
+    { name: '黃金', subs: 4, c1: '#fde68a', c2: '#d99a0b' },
+    { name: '鉑金', subs: 5, c1: '#a5f3fc', c2: '#3aa6b9' },
+    { name: '鑽石', subs: 5, c1: '#c4b5fd', c2: '#5b6cf0' },
+    { name: '星耀', subs: 5, c1: '#fca5a5', c2: '#dc2626' }
+];
+const RANK_ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+function rankLegendName(n) {
+    if (n >= 100) return '絕世傳說';
+    if (n >= 50) return '璀璨傳說';
+    if (n >= 40) return '先鋒傳說・星域';
+    if (n >= 30) return '先鋒傳說・新月';
+    if (n >= 20) return '先鋒傳說・天際';
+    if (n >= 10) return '先鋒傳說・光影';
+    return '戰場傳說';
 }
-function renderResultBody() {
+function rankInfo(points) {   // 每 100 分 1 顆星；每個小段位 5 顆星；星耀 I 滿星後進入傳說（0 星起算）
+    points = Math.max(0, Math.floor(points || 0));
+    let stars = Math.floor(points / 100), rem = stars, id = 0;
+    for (const t of RANK_TIERS) {
+        for (let k = t.subs; k >= 1; k--) {
+            if (rem < 5) return { id: id, name: t.name + RANK_ROMAN[k - 1], stars: rem, legend: false, c1: t.c1, c2: t.c2, inStar: points % 100 };
+            rem -= 5; id++;
+        }
+    }
+    return { id: 1000 + rankLegendName(rem) .length + rem, name: rankLegendName(rem), stars: rem, legend: true, c1: '#f0abfc', c2: '#7c3aed', inStar: points % 100, legendIdx: rem };
+}
+function rankEmblemSVG(c1, c2) {
+    const wing = `<path d="M100 74 C72 42 30 46 8 72 C34 70 50 80 58 96 C44 94 31 99 23 111 C45 109 62 115 72 129 C58 129 48 135 42 146 C70 143 90 132 100 114 Z" fill="url(#rkw)" stroke="#fff6d8" stroke-width="1.5"/>`;
+    return `<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><defs>
+        <linearGradient id="rkw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>
+        <linearGradient id="rks" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e5e7eb"/><stop offset="1" stop-color="#6b7280"/></linearGradient></defs>
+        <rect x="58" y="56" width="16" height="92" rx="3" fill="#6d28d9" opacity="0.85"/><rect x="126" y="56" width="16" height="92" rx="3" fill="#6d28d9" opacity="0.85"/>
+        ${wing}<g transform="translate(200,0) scale(-1,1)">${wing}</g>
+        <path d="M100 36 L128 56 L124 122 L100 162 L76 122 L72 56 Z" fill="url(#rks)" stroke="#fff6d8" stroke-width="2.5"/>
+        <path d="M100 52 L100 140" stroke="${c2}" stroke-width="6" stroke-linecap="round"/><path d="M86 76 L114 76" stroke="${c2}" stroke-width="6" stroke-linecap="round"/>
+        <circle cx="100" cy="36" r="7" fill="${c1}" stroke="#fff6d8" stroke-width="1.5"/></svg>`;
+}
+let rankScreenMode = 'enter';   // 'enter'：按排位賽按鈕後；'result'：排位賽結束後
+let pendingRankResult = null;   // 剛打完的排位賽結算資料
+function rankPointsNow() { return Math.max(0, Math.floor(currentUserData.rankPoints || 0)); }
+function renderRankScreen(points, res) {
+    const info = rankInfo(points);
+    document.getElementById('rank-pts-cur').innerText = info.inStar;
+    document.getElementById('rank-emblem').innerHTML = rankEmblemSVG(info.c1, info.c2);
+    document.getElementById('rank-name').innerText = info.legend ? `${info.name}` : info.name;
+    let starsEl = document.getElementById('rank-stars');
+    if (info.legend) starsEl.innerHTML = `<span class="st-on">★</span><span class="st-num">${info.stars}</span>`;
+    else starsEl.innerHTML = [0, 1, 2, 3, 4].map(i => `<span class="${i < info.stars ? 'st-on' : 'st-off'}">★</span>`).join('');
+    const dEl = document.getElementById('rank-deltas'), chEl = document.getElementById('rank-change');
+    chEl.innerText = ''; dEl.innerHTML = '';
+    if (res) {
+        const fmt = v => v >= 0 ? `<span class="rd-plus">+${v}</span>` : `<span class="rd-minus">${v}</span>`;
+        let h = `<div class="rd-row main"><span>排位積分</span>${fmt(res.delta)}</div>`;
+        res.items.forEach(it => { h += `<div class="rd-row"><span>${it.label}</span>${fmt(it.value)}</div>`; });
+        h += `<div class="rd-row info"><span>結算分數</span><span>${res.score.toFixed(1)}${res.mvpMult > 1 ? `（MVP ×${res.mvpMult}）` : ''}</span></div>`;
+        dEl.innerHTML = h;
+        const before = rankInfo(res.before);
+        if (info.id > before.id) { chEl.innerText = '晉級！'; chEl.style.color = '#fde047'; }
+        else if (info.id < before.id) { chEl.innerText = '降級'; chEl.style.color = '#f87171'; }
+        else if (res.delta > 0) { chEl.innerText = `★ +${res.delta / 100}`; chEl.style.color = '#fde047'; }
+        else if (res.delta < 0) { chEl.innerText = `★ ${res.delta / 100}`; chEl.style.color = '#f87171'; }
+    }
+}
+function openRankScreen(mode) {
+    rankScreenMode = mode;
+    document.getElementById('menu-screen').classList.add('hidden');
+    document.getElementById('btn-rank-cancel').classList.toggle('hidden', mode !== 'enter');
+    if (mode === 'result' && pendingRankResult) renderRankScreen(pendingRankResult.after, pendingRankResult);
+    else renderRankScreen(rankPointsNow(), null);
+    document.getElementById('rank-screen').classList.remove('hidden');
+}
+function rankCancel() {
+    document.getElementById('rank-screen').classList.add('hidden');
+    document.getElementById('menu-screen').classList.remove('hidden');
+}
+function rankContinue() {
+    document.getElementById('rank-screen').classList.add('hidden');
+    if (rankScreenMode === 'result') { pendingRankResult = null; backToLobby(); }
+    else openRankedBp();
+}
+function rankShowOff() {
+    const info = rankInfo(rankScreenMode === 'result' && pendingRankResult ? pendingRankResult.after : rankPointsNow());
+    const txt = `我在排位賽的段位是【${info.name}${info.legend ? ' ★' + info.stars : ''}】！`;
+    const btn = document.getElementById('btn-rank-show');
+    const done = () => { btn.innerText = '已複製戰績！'; setTimeout(() => { btn.innerText = '炫耀一下'; }, 1500); };
+    try { navigator.clipboard.writeText(txt).then(done, done); } catch (e) { done(); }
+}
+function computeMatchRates() {   // 戰鬥統計的評分（MVP 用）
     const heroes = entities.filter(e => e instanceof Hero);
     const teams = { blue: heroes.filter(h => h.team === 'blue'), red: heroes.filter(h => h.team === 'red') };
     const teamKills = t => teams[t].reduce((a, h) => a + h.kills, 0);
-    document.getElementById('result-blue-kills').innerText = teamKills('blue');
-    document.getElementById('result-red-kills').innerText = teamKills('red');
     const rate = {};
     ['blue', 'red'].forEach(t => {
         const tk = teamKills(t) || 1;
@@ -2496,6 +2572,71 @@ function renderResultBody() {
         });
     });
     const keyOf = h => h.heroKey + h.team + teams[h.team].indexOf(h);
+    return { heroes, teams, teamKills, rate, keyOf };
+}
+function computeRankSettlement(win) {
+    const { teams, teamKills, rate, keyOf } = computeMatchRates();
+    const me = player, mates = teams[me.team], all = teams.blue.concat(teams.red);
+    const minutes = gameTimeSeconds / 60;
+    const sum = (arr, f) => arr.reduce((a, h) => a + (f(h) || 0), 0);
+    const teamDealt = sum(mates, h => h.dmgDealt), teamTaken = sum(mates, h => h.dmgTaken);
+    const tk = teamKills(me.team) || 1;
+    const partOf = h => Math.min(1, (h.kills + h.assists) / tk);
+    let dmgShare = teamDealt > 0 ? (me.dmgDealt || 0) / teamDealt : 0;
+    let tankShare = teamTaken > 0 ? (me.dmgTaken || 0) / teamTaken : 0;
+    let part = partOf(me);
+    const maxOf = (arr, f) => arr.reduce((m, h) => Math.max(m, f(h) || 0), 0);
+    if ((me.dmgDealt || 0) > 0 && (me.dmgDealt || 0) >= maxOf(mates, h => h.dmgDealt)) dmgShare *= 1.2;      // 傷害佔比全隊第一
+    if ((me.dmgTaken || 0) > 0 && (me.dmgTaken || 0) >= maxOf(mates, h => h.dmgTaken)) tankShare *= 1.2;     // 扛傷佔比全隊第一
+    if (part > 0 && part >= maxOf(mates, partOf)) part *= 1.3;                                                // 參團率全隊第一
+    let tops = 1;
+    if ((me.dmgDealt || 0) > 0 && (me.dmgDealt || 0) >= maxOf(all, h => h.dmgDealt)) tops *= 1.5;             // 輸出傷害全場第一
+    if ((me.dmgTaken || 0) > 0 && (me.dmgTaken || 0) >= maxOf(all, h => h.dmgTaken)) tops *= 1.5;             // 扛傷全場第一
+    const base = (me.kills + me.assists) * 2 - me.deaths * 4;
+    let score = minutes / 10 + base * dmgShare * tankShare * (part * 2) * tops;
+    const best = mates.reduce((b, h) => (rate[keyOf(h)] > (b ? rate[keyOf(b)] : -1) ? h : b), null);
+    let mvpMult = 1;
+    if (best === me) { mvpMult = win ? 1.5 : 1.2; score *= mvpMult; }
+    const items = [{ label: win ? '勝利' : '敗北', value: win ? 100 : -100 }];
+    let medal = null;
+    if (score > 10) { medal = '金牌'; items.push({ label: '金牌', value: 100 }); }
+    if (score > 15) { medal = '頂級'; items.push({ label: '頂級', value: 200 }); }
+    const delta = items.reduce((a, it) => a + it.value, 0);
+    const before = rankPointsNow(), after = Math.max(0, before + delta);
+    return { win, score, medal, mvp: best === me, mvpMult, items, delta, before, after };
+}
+let resultTab = 'stat';
+function showResultScreen(winnerTeam, reasonText) {
+    isRunning = false;
+    const win = winnerTeam === 'blue';
+    if (rankedMode) {   // 排位賽：記錄戰績（玩家永遠是藍方，所以 win 就代表玩家贏）
+        if (!currentUserData.rankedRecord) currentUserData.rankedRecord = { wins: 0, losses: 0 };
+        if (win) currentUserData.rankedRecord.wins++; else currentUserData.rankedRecord.losses++;
+        pendingRankResult = computeRankSettlement(win);
+        currentUserData.rankPoints = pendingRankResult.after;
+        saveUserData();
+        rankedMode = false; rankedLineup = null;
+        updateRankedRecordUI();
+    } else { pendingRankResult = null; }
+    { const medalEl = document.getElementById('result-medal');
+      if (pendingRankResult && pendingRankResult.medal) { medalEl.innerHTML = `<span class="medal-badge ${pendingRankResult.medal === '頂級' ? 'top' : ''}">${pendingRankResult.medal}</span> 結算分數 ${pendingRankResult.score.toFixed(1)}`; medalEl.classList.remove('hidden'); }
+      else if (pendingRankResult) { medalEl.innerHTML = `結算分數 ${pendingRankResult.score.toFixed(1)}`; medalEl.classList.remove('hidden'); }
+      else medalEl.classList.add('hidden'); }
+    const titleEl = document.getElementById('result-title');
+    titleEl.innerText = win ? 'VICTORY' : 'DEFEAT';
+    titleEl.className = win ? 'result-title-win' : 'result-title-lose';
+    document.getElementById('result-subtitle').innerText = reasonText || '';
+    { let pt = document.getElementById('result-playtime'); if (pt) { let m = Math.floor(gameTimeSeconds / 60), sc = Math.floor(gameTimeSeconds % 60); pt.innerText = `遊玩時間 ${String(m).padStart(2, '0')}:${String(sc).padStart(2, '0')}`; } }
+    resultTab = 'stat';
+    document.getElementById('rs-tab-stat').classList.add('active');
+    document.getElementById('rs-tab-detail').classList.remove('active');
+    renderResultBody();
+    document.getElementById('result-screen').classList.remove('hidden');
+}
+function renderResultBody() {
+    const { heroes, teams, teamKills, rate, keyOf } = computeMatchRates();
+    document.getElementById('result-blue-kills').innerText = teamKills('blue');
+    document.getElementById('result-red-kills').innerText = teamKills('red');
     let html = '';
     ['blue', 'red'].forEach(t => {
         const list = teams[t];
@@ -2510,7 +2651,7 @@ function renderResultBody() {
             list.forEach(h => {
                 const items = h.inventory.map(id => ITEM_DB[id] ? `<span class="rs-item">${ITEM_DB[id].name}</span>` : '').join('');
                 const econ = Math.floor(h.totalEarnedGold || 0);   // 與經濟面板的總經濟一致
-                const badge = h === best ? `<span class="rs-badge ${t === winTeam ? '' : 'silver'}">MVP</span>` : '';
+                const badge = (h === best ? `<span class="rs-badge ${t === winTeam ? '' : 'silver'}">MVP</span>` : '') + (h === player && pendingRankResult && pendingRankResult.medal ? `<span class="medal-badge ${pendingRankResult.medal === '頂級' ? 'top' : ''}">${pendingRankResult.medal}</span>` : '');
                 html += `<div class="rs-row${h === player ? ' me' : ''}"><span class="rs-hero">${h.heroData.name}<small style="color:#94a3b8;">Lv.${h.level}</small>${badge}</span><span class="rs-score">${rate[keyOf(h)].toFixed(1)}</span><span class="rs-items">${items}</span><span class="rs-kda">${h.kills} / ${h.deaths} / ${h.assists}</span><span class="rs-gold">${econ}</span></div>`;
             });
         } else {
@@ -2548,6 +2689,7 @@ function setSettingsOpen(v) {
 function quitMatch() {
     setSettingsOpen(false);
     coreExplosion = null; camOverride = null;
+    rankedMode = false; rankedLineup = null; pendingRankResult = null;
     backToLobby();
 }
 let matchStartToken = 0;
@@ -2595,6 +2737,7 @@ function confirmStartGame() {
     activeSkillDrag = null;
     preorderedItemId = null; preorderSlots = [null, null, null, null, null, null]; shopBarMode = 'equip'; poSwapSel = -1; currentShopCategory = 'attack'; clearBannerQueue();
     document.querySelectorAll('[data-shop-cat]').forEach(b => b.classList.toggle('active', b.dataset.shopCat === 'attack'));
+    { const tb = document.querySelector('[data-shop-cat="test"]'); if (tb) tb.style.display = rankedMode ? 'none' : ''; }   // 排位賽隱藏「測試」分類
 
     heroSkillStage = {
         'lindis': {},
@@ -2641,9 +2784,9 @@ function confirmStartGame() {
         player = new Hero(sb0.x, sb0.y, 'blue', blueKeys[humanSlot], true, 1.0);
         let allyA = new Hero(sb1.x, sb1.y, 'blue', allyKeys[0], false, 1.0);
         let allyB = new Hero(sb2.x, sb2.y, 'blue', allyKeys[1], false, 1.0);
-        let foeA = new Hero(sr0.x, sr0.y, 'red', redKeys[0], false, aiMultiplier);
-        let foeB = new Hero(sr1.x, sr1.y, 'red', redKeys[1], false, aiMultiplier);
-        let foeC = new Hero(sr2.x, sr2.y, 'red', redKeys[2], false, aiMultiplier);
+        let foeA = new Hero(sr0.x, sr0.y, 'red', redKeys[0], false, rankedMode ? 1.0 : aiMultiplier);
+        let foeB = new Hero(sr1.x, sr1.y, 'red', redKeys[1], false, rankedMode ? 1.0 : aiMultiplier);
+        let foeC = new Hero(sr2.x, sr2.y, 'red', redKeys[2], false, rankedMode ? 1.0 : aiMultiplier);
         aiHeroes = [allyA, allyB, foeA, foeB, foeC];
         aiHero = foeA;
         aiHeroes.forEach(h => runAiShopping(h));
@@ -3286,7 +3429,7 @@ class Building extends Entity {
         }
         if (this.type === 'tower' || this.type === 'core') {
             let hasMinionNearby = entities.some(e => 
-                e.alive && e instanceof Minion && e.team !== this.team && Math.hypot(e.x - this.x, e.y - this.y) <= 300 + e.radius
+                e.alive && e instanceof Minion && !(e instanceof StarBeast) && e.team !== this.team && Math.hypot(e.x - this.x, e.y - this.y) <= 300 + e.radius   // 星獸不算兵線
             );
             if (!hasMinionNearby) {
                 dmg *= 0.15; 
@@ -3483,13 +3626,7 @@ class StarBeast extends Minion {   // 獵星的星獸：繼承 Minion 才能沿�
         if (this.domainT > 0) this.domainT -= 1 / 60;
         if (this.isStunned) { if (this.atkCooldown > 0) this.atkCooldown--; return; }
         let leash = this.big ? 500 : 480;
-        let target;
-        if (this.big) {   // 大型星獸：只認準大招指定的那一個目標，沒有其他優先序
-            let forced = this.owner.lxTarget;
-            target = (forced && forced.alive && !forced.isUntargetable && !forced.suStealth && Math.hypot(forced.x - this.owner.x, forced.y - this.owner.y) <= leash) ? forced : null;
-        } else {
-            target = lxBeastTarget(this.owner, leash);
-        }
+        let target = lxBeastTarget(this.owner, leash);   // 大、小星獸的攻擊順序一樣：先打獵星正在打的目標，再依 英雄 > 建築 > 小兵
         this._curTarget = target;
         if (this.atkCooldown > 0) this.atkCooldown--;
         if (!target) {   // 沒有可打的敵人：跟著獵星附近飄
@@ -4500,7 +4637,7 @@ function sjWorldTick() {
                 if (Math.hypot(t.x - b.x, t.y - b.y) <= t.radius + 10) {
                     let cnt = (b.owner.sjHits && b.owner.sjHits.get(t)) || 0;
                     if (b.owner.sjHits) b.owner.sjHits.set(t, cnt + 1);
-                    let d = calcRandomDmg((600 + b.mAtk * 0.5) * Math.max(0, 1 - 0.1 * cnt));   // 重複命中每次 -10% 傷害
+                    let d = calcRandomDmg((800 + b.mAtk * 0.5) * Math.max(0, 1 - 0.1 * cnt));   // 重複命中每次 -10% 傷害
                     t.takeDamage(d, b.team, 'magical', b.owner);
                     damageTexts.push({ x: t.x, y: t.y - 40, value: `${Math.floor(d)}`, color: '#c084fc', life: 0.8 });
                     dead = true;
@@ -6553,7 +6690,7 @@ function lxBeastTarget(owner, leash) {
 }
 function lxBeastAttack(beast, target) {
     let owner = beast.owner, mAtk = owner.getFullStats().mAtk;
-    let base = beast.big ? (250 + (lxLv(owner, 3) - 1) * 40 + mAtk * 0.6) : (120 + (lxLv(owner, 1) - 1) * 20 + mAtk * 0.3);   // 星獸每次攻擊傷害
+    let base = beast.big ? (250 + (lxLv(owner, 3) - 1) * 40 + mAtk * 0.6) : (100 + (lxLv(owner, 1) - 1) * 15 + mAtk * 0.3);   // 星獸每次攻擊傷害
     let dmg = calcRandomDmg(base * lxMarkMult(owner, target));
     target.takeDamage(dmg, owner.team, 'magical', owner);
     applyEquipmentSkillHitBonus(owner, target);
@@ -6656,7 +6793,7 @@ function lxWorldTick() {
                 zxEnemyList(e.team, e.lxZone.x, e.lxZone.y, e.lxZone.r).forEach(v => {
                     let nearBeast = lxBeasts.some(b => b.owner === e && b.alive && b._curTarget === v && Math.hypot(b.x - v.x, b.y - v.y) < 100);
                     if (nearBeast) {
-                        let dmg = calcRandomDmg(100 + (lxLv(e, 2) - 1) * 15 + e.getFullStats().mAtk * 0.3);
+                        let dmg = calcRandomDmg(50 + (lxLv(e, 2) - 1) * 15 + e.getFullStats().mAtk * 0.15);
                         v.takeDamage(dmg, e.team, 'magical', e);
                         damageTexts.push({ x: v.x, y: v.y - 46, value: `${Math.floor(dmg)}`, color: '#e9d5ff', life: 0.7 });
                     }
@@ -9352,6 +9489,8 @@ function updateSkillUI() {
             chEl.classList.remove('hidden'); swEl.classList.remove('hidden');
             chEl.innerText = player.sjCharges[2];
             swEl.style.setProperty('--p', (player.sjCharges[2] >= SJ_MAX_CHARGES ? 0 : Math.min(360, (player.sjProg[2] / sjInterval(player)) * 360)) + 'deg');
+        } else if (player.heroKey === 'liexing' && i <= 2) {
+            // 獵星一、二技存能數字：由上方 liexing 區塊負責更新，這裡不要把它隱藏
         } else if (player.heroKey === 'ligang' && i === 3 && player.lgCharges !== undefined) {
             chEl.classList.remove('hidden'); swEl.classList.remove('hidden');
             chEl.innerText = player.lgCharges;
