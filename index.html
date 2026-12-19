@@ -1997,6 +1997,7 @@ let gameMode = '1v1';
 let aiHeroes = [];
 let minionSpawnTimer = 0;
 let minionWaveInterval = 300;
+let minionWaveCount = 0;   // 已經出過幾波兵（第一波 = 0）
 
 let joystickDir = { x: 0, y: 0 };
 let joystickTouchId = null;
@@ -2813,7 +2814,7 @@ function confirmStartGame() {
         entities.push(new Building(fountainPos('blue').x, fountainPos('blue').y, 'blue', 'fountain'), new Building(fountainPos('red').x, fountainPos('red').y, 'red', 'fountain'));
         entities.push(blueCore, redCore, blueTower, redTower, player, aiHero);
     }
-    minionSpawnTimer = 0; minionWaveInterval = 300;
+    minionSpawnTimer = 0; minionWaveInterval = 300; minionWaveCount = 0;
 
     updateTopScopeUI();
     updateQuickBuyButton();
@@ -9746,12 +9747,15 @@ function gameLoopCore() {
     if (minionSpawnTimer >= minionWaveInterval) {
         minionSpawnTimer = 0;
         minionWaveInterval = 900;
+        const waveHp = 2000 + minionWaveCount * 200 + Math.floor(gameTimeSeconds / 60) * 100;   // 兵線血量：2000 +（每波 +200）+（分鐘數 ×100）
+        const spawnMinion = (x, y, team, type) => { let m = new Minion(x, y, team, type); m.maxHp = m.hp = waveHp; entities.push(m); };
         for (let i = 0; i < 2; i++) {
-            entities.push(new Minion(450 + i * 25, MAP_SIZE - 450 - i * 25, 'blue', 'melee'));
-            entities.push(new Minion(MAP_SIZE - 450 - i * 25, 450 + i * 25, 'red', 'melee'));
+            spawnMinion(450 + i * 25, MAP_SIZE - 450 - i * 25, 'blue', 'melee');
+            spawnMinion(MAP_SIZE - 450 - i * 25, 450 + i * 25, 'red', 'melee');
         }
-        entities.push(new Minion(475, MAP_SIZE - 475, 'blue', 'ranged'));
-        entities.push(new Minion(MAP_SIZE - 475, 475, 'red', 'ranged'));
+        spawnMinion(475, MAP_SIZE - 475, 'blue', 'ranged');
+        spawnMinion(MAP_SIZE - 475, 475, 'red', 'ranged');
+        minionWaveCount++;
     }
 
     if (challengerCooldown > 0) challengerCooldown = Math.max(0, challengerCooldown - 1 / 60);
