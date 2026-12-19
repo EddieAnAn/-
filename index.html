@@ -4088,9 +4088,9 @@ class Hero extends Entity {
     get isSuperArmor() { return !!this._saManual || (this._saUntil || 0) > performance.now(); }   // 手動旗標 或 setCC('霸體') 的計時
     set isSuperArmor(v) { this._saManual = !!v; }
     get isSlowed() { return !!this._isSlowed; }
-    set isSlowed(v) { if (v && (this.isSuperArmor || this.isUntargetable)) return; this._isSlowed = v; if (v) this.setCC('緩速', 2.0); else this.clearCC('緩速'); }
+    set isSlowed(v) { if (v && (this.isSuperArmor || this.isUntargetable)) return; this._isSlowed = v; if (v) { this._slowAt = gameTimeSeconds; this.setCC('緩速', 2.0); } else this.clearCC('緩速'); }
     get isSilenced() { return !!this._isSilenced; }
-    set isSilenced(v) { if (v && (this.isSuperArmor || this.isUntargetable)) return; this._isSilenced = v; if (v) this.setCC('沈默', 3.0); else this.clearCC('沈默'); }
+    set isSilenced(v) { if (v && (this.isSuperArmor || this.isUntargetable)) return; this._isSilenced = v; if (v) { this._silAt = gameTimeSeconds; this.setCC('沈默', 3.0); } else this.clearCC('沈默'); }
 
     setCC(name, sec) {
         if (!this.cc) this.cc = {};
@@ -5082,6 +5082,8 @@ Hero.prototype.tickItemTimers = function() {
         if (this.reaperImmortalTimer <= 0) this.reaperImmortalTimer = 0;
     }
 
+    if (this._isSilenced && gameTimeSeconds - (this._silAt || 0) > 8) this.isSilenced = false;   // 保險：沉默最多 8 秒，避免沒被解除而卡死
+    if (this._isSlowed && gameTimeSeconds - (this._slowAt || 0) > 8) this.isSlowed = false;      // 保險：緩速最多 8 秒
     if (this.cc) {
         for (let k in this.cc) {
             this.cc[k].t -= 1 / 60;
@@ -6595,8 +6597,9 @@ function yhCastS1(h, dx, dy, pAtk) {
         let s2 = hh.yh1; if (!s2) return;
         let ex = 250 + (lv - 1) * 100 + pAtkV_cache(hh) * 0.6;
         yhDmg(hh, t, ex, 'magical');
-        zxEnemyList(hh.team, t.x, t.y, 60).forEach(e => { e.isSilenced = true; });
-        gameTimeout(() => { zxEnemyList(hh.team, t.x, t.y, 60).forEach(e => { if (e) e.isSilenced = false; }); }, 1000);
+        let silenced = zxEnemyList(hh.team, t.x, t.y, 60);
+        silenced.forEach(e => { e.isSilenced = true; e.setCC('沈默', 1.0); });
+        gameTimeout(() => { silenced.forEach(e => { if (e) e.isSilenced = false; }); }, 1000);   // 解除當初被沉默的那些人（不再重新用位置找，避免走出範圍的人永遠被沉默）
         hh.yh1 = null; hh.clearCC('霸體'); hh._saUntil = 0;   // 強普用完：立即取消強化狀態（加速、霸體、減傷都結束）
         if (hh.statusText === '瞬影斬・強化中') hh.setStatus('', 0);
     } });
@@ -6816,6 +6819,9 @@ function lxAimCfg(h, id) {
     return { type: 'pointing', range: 240 };
 }
 function lxWorldTick() {
+    entities.forEach(v => {   // 獵星領域緩速：目標離開範圍（或領域結束）就解除
+        if (v.lxSlowUntil && gameTimeSeconds > v.lxSlowUntil) { v.lxSlowUntil = 0; v.isSlowed = false; v.slowFactor = 0.4; }
+    });
     const dt = 1 / 60;
     entities.forEach(e => {
         if ((e.lxMarkT || 0) > 0) { e.lxMarkT -= dt; if (e.lxMarkT <= 0) { e.lxMarks = 0; e.lxMarkT = 0; e.lxOwner = null; } }
@@ -6836,7 +6842,7 @@ function lxWorldTick() {
             skillEffects.push({ x: e.lxZone.x, y: e.lxZone.y, life: 0.1, size: e.lxZone.r, color: 'rgba(167, 139, 250, 0.28)', team: e.team });
             skillEffects.push({ x: e.lxZone.x, y: e.lxZone.y, life: 0.1, size: e.lxZone.r * 0.97, color: 'rgba(221, 214, 254, 0.5)', team: e.team });
             lxBeasts.filter(b => b.owner === e && b.alive).forEach(b => { b.domainT = (Math.hypot(b.x - e.lxZone.x, b.y - e.lxZone.y) <= e.lxZone.r) ? 0.3 : Math.max(0, b.domainT - dt); });
-            zxEnemyList(e.team, e.lxZone.x, e.lxZone.y, e.lxZone.r).forEach(v => { v.isSlowed = true; v.slowFactor = Math.max(v.slowFactor || 0, 0.25); });
+            zxEnemyList(e.team, e.lxZone.x, e.lxZone.y, e.lxZone.r).forEach(v => { v.slowFactor = v.isSlowed ? Math.max(v.slowFactor || 0, 0.25) : 0.25; v.isSlowed = true; v.lxSlowUntil = gameTimeSeconds + 0.25; });
         }
         // 星域內的目標被星獸攻擊時的額外傷害，掛在這裡做（每 0.5 秒一次）
         if (e.lxZone) {
