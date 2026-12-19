@@ -1991,7 +1991,7 @@ const HERO_DB = {
     'moyan': {
         name: '魔閻', type: '射手 / 魔能彈匣', role: 'shooter', baseHp: 7800, hpGrowth: 285,
         atk: 180, atkGrowth: 13, atkInterval: 0.5, atkRecovery: 0.25, range: 240,
-        skillConfig: { 1: { type: 'range', range: 240 }, 2: { type: 'direction', range: 240, width: 60 }, 3: { type: 'range', range: 240 } }
+        skillConfig: { 1: { type: 'direction', range: 150, width: 40 }, 2: { type: 'direction', range: 240, width: 60 }, 3: { type: 'range', range: 240 } }
     },
 };
 
@@ -5571,9 +5571,9 @@ function getAttackRangeOf(player) {
     if (player.heroKey === 'xuanying' && (player.xyEnhType || 0) > 0) attackRange = 240;
     if (player.heroKey === 'duanyue' && player.dyEnh) attackRange = 240;   // 強化普攻為長距離
     if (player.heroKey === 'zhuxing') attackRange = (player.zxStance === 'near') ? 60 : 240;
-    if (player.heroKey === 'moyan') {   // 魔閻：速射破甲彈＝中距離(150)、速射湮滅彈＝加長(300)、大招 ×1.3
+    if (player.heroKey === 'moyan') {   // 魔閻：速射湮滅彈 +20%、大招 ×1.3
         attackRange = 240;
-        if (player.moRapid) attackRange = player.moRapid.mode === 'ann' ? 300 : 150;
+        if (player.moRapid && player.moRapid.mode === 'ann') attackRange *= 1.2;   // 速射湮滅彈：普攻距離 +20%
         if (player.moUlt) attackRange *= 1.3;
     }
     if (player.heroKey === 'ligang' && ((player.lgEnh || 0) > 0 || (player.lgLong || 0) > 0)) attackRange = 240;   // 強普／長普攻為長距離   // 遠月長距離／近月短距離
@@ -6857,16 +6857,17 @@ function lxWorldTick() {
 }
 
 // ===== 魔閻（魔能彈匣） =====
-const MO_RAPID_T = 4;   // 一技換彈完成後，速射狀態持續秒數
+const MO_RAPID_T = 5;   // 一技速射狀態持續秒數
 function moCds(h) { return h.isPlayer ? skillCooldowns : h.aiCds; }
 function moLv(h, id) { return (h.isPlayer ? skillLevels[id] : (h.aiLvls ? h.aiLvls[id] : 1)) || 1; }
 function moFullCd(h, id) {
     let lv = moLv(h, id), cdr = 1 - (h.equipBonuses.cdr || 0);
-    if (id === 1) return Math.max(1, 8 - (lv - 1) * 0.4) * cdr;
+    if (id === 1) return Math.max(1, 13 - (lv - 1) * 0.4) * cdr;
     if (id === 2) return Math.max(1, 12 - (lv - 1) * 0.6) * cdr;
     return Math.max(1, 40 - (lv - 1) * 4) * cdr;
 }
 function moAimCfg(h, id) {
+    if (id === 1) return { type: 'direction', range: 150, width: 40 };   // 一技：位移 150
     if (id === 2 || (id === 3 && h.moUlt)) return { type: 'direction', range: 240, width: 60 };
     return { type: 'range', range: 240 };
 }
@@ -6947,14 +6948,18 @@ function moBasicAttack(h, t, raw, pAtkVal) {
     attackEffects.push({ x: t.x, y: t.y, life: 0.3, radius: 22, color: ann ? '#c084fc' : '#fb923c' });
     if (h === getHumanPlayer()) updateSkillUI();
 }
-function moCastS1(h) {   // 魔閻速射：換彈 2 秒（可移動、不能普攻與技能），之後進入速射狀態
+function moCastS1(h, dx, dy) {   // 魔閻速射：向指定方向位移 150，之後 5 秒進入速射狀態（效果依施放時的彈藥）
     let cds = moCds(h);
     if (cds[1] > 0 || (h.moReload || 0) > 0) return;
-    let ult = !!h.moUlt;
-    cds[1] = ult ? 1 : moFullCd(h, 1);   // 大招期間冷卻變 1 秒
-    h.moReload = ult ? 0.2 : 2;          // 大招期間換彈時間 0.2 秒
-    h.moReloadMode = h.moAmmo;
-    damageTexts.push({ x: h.x, y: h.y - 60, value: '換彈', color: '#e2e8f0', life: 0.7 });
+    if (!dx && !dy) { dx = Math.cos(h.rotation || 0); dy = Math.sin(h.rotation || 0); }
+    if (!h.isPlayer) { dx = -dx; dy = -dy; }   // AI：往後拉開距離
+    let l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    cds[1] = moFullCd(h, 1);
+    let dest = clampPosition(h.x + dx * 150, h.y + dy * 150, h.radius);
+    h.startDash(dest.x, dest.y, 34);
+    h.moRapid = { t: MO_RAPID_T, mode: h.moAmmo === 'ann' ? 'ann' : 'break' };
+    damageTexts.push({ x: h.x, y: h.y - 60, value: '速射', color: '#86efac', life: 0.7 });
+    skillEffects.push({ x: h.x, y: h.y, life: 0.3, size: 45, color: 'rgba(134,239,172,0.4)', team: h.team });
 }
 function moCastS2(h, dx, dy, pAtk) {   // 魔能過載
     let cds = moCds(h);
@@ -6987,7 +6992,6 @@ function moCastS3(h, dx, dy, pAtk) {   // 魔神裁決（可再次施放：終�
         if (cds[3] > 0) return;
         h.moUlt = { t: 8, as: 0 };
         h.moEnh = true;                      // 施放時立即獲得一次強化普攻
-        cds[1] = Math.min(cds[1] || 0, 1);   // 一技冷卻變為 1 秒
         damageTexts.push({ x: h.x, y: h.y - 70, value: '魔神裁決', color: '#f0abfc', life: 1.0 });
         skillEffects.push({ x: h.x, y: h.y, life: 0.5, size: 90, color: 'rgba(224,64,251,0.35)', team: h.team });
         return;
@@ -8165,7 +8169,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
 
     if (heroKey === 'moyan') {
         if ((player.moReload || 0) > 0) return;   // 換彈中：可以移動，但不能使用技能
-        if (skillId === 1) moCastS1(player);
+        if (skillId === 1) moCastS1(player, dirX, dirY);
         else if (skillId === 2) moCastS2(player, dirX, dirY, pAtkBonus);
         else moCastS3(player, dirX, dirY, pAtkBonus);
         updateSkillUI();
