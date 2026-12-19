@@ -800,7 +800,7 @@ const ITEM_DB = {
     'steel_lance': { id: 'steel_lance', name: '鋼鐵長槍', category: 'attack', price: 1800, recipe: ['dagger', 'gladiator_spear', 'magic_bracelet'], stats: { pAtk: 60, cdr: 0.15, maxHp: 500 }, uniquePassives: [{ key: 'armor_pierce', name: '破甲', desc: '+60 物理穿透' }, { key: 'lance_pierce_stack', name: '穿透', desc: '造成傷害後對目標減少 60 點物理防禦，最多四層，持續 5 秒' }], desc: '合成：短刀+角鬥士長矛+魔力手鐲\n+60 物理攻擊、15% 冷卻縮減、500 最大生命\n唯一被動：破甲、穿透' },
     'piercing_spear': { id: 'piercing_spear', name: '破陣戰矛', category: 'attack', price: 2000, recipe: ['chain_hammer', 'gladiator_spear'], stats: { pAtk: 100, maxHp: 500, pPierce: 120 }, uniquePassives: [{ key: 'gale_step', name: '疾風步', desc: '脫戰後額外獲得 90～150 的跑速' }], desc: '合成：鏈錘+角鬥士長矛\n+100 物理攻擊、+500 最大生命值、+120 物理穿透\n唯一被動：疾風步 - 脫戰後額外獲得 90～150 的跑速' },
     'muramasa': { id: 'muramasa', name: '天叢雲之刃', category: 'attack', price: 2100, recipe: ['short_sword', 'short_sword', 'gladiator_spear'], stats: { moveSpeedPct: 0.075, maxHp: 700, pAtk: 90 }, uniquePassives: [{ key: 'pierce_through', name: '刺穿', desc: '獲得 35% 百分比穿透' }], desc: '合成：短劍*2+角鬥士長矛\n+7.5% 跑速、+700 最大生命值、+90 物理攻擊\n唯一被動：刺穿 - 獲得 35% 百分比穿透' },
-    'dragon_bone_sword': { id: 'dragon_bone_sword', name: '龍骨劍', category: 'attack', price: 2100, recipe: ['shuriken', 'short_sword'], stats: { atkSpeed: 0.30, pAtk: 60, physLifesteal: 0.12 }, uniquePassives: [{ key: 'dragon_breath', name: '龍息', desc: '普通攻擊附帶目標當前生命值 2% 的物理傷害（冷卻 0.2s）' }], desc: '合成：手裡劍+短劍\n+30% 攻擊速度、+60 物理攻擊、+12% 物理吸血\n唯一被動：龍息 - 普通攻擊附帶目標當前生命值 2% 的物理傷害（冷卻 0.2 秒）' },
+    'dragon_bone_sword': { id: 'dragon_bone_sword', name: '龍骨劍', category: 'attack', price: 2100, recipe: ['shuriken', 'short_sword'], stats: { atkSpeed: 0.30, pAtk: 60, physLifesteal: 0.12 }, uniquePassives: [{ key: 'dragon_breath', name: '龍息', desc: '普通攻擊附帶目標當前生命值 8% 的物理傷害（冷卻 0.2s）' }], desc: '合成：手裡劍+短劍\n+30% 攻擊速度、+60 物理攻擊、+12% 物理吸血\n唯一被動：龍息 - 普通攻擊附帶目標當前生命值 8% 的物理傷害（冷卻 0.2 秒）' },
     'reaper_scythe': { id: 'reaper_scythe', name: '死神鐮刀', category: 'attack', price: 2000, recipe: ['stone_hammer', 'dagger', 'broad_sword'], stats: { atkSpeed: 0.30, pAtk: 90, maxHp: 400 }, uniquePassives: [{ key: 'reaper_immortal', name: '死神', desc: '受到致命傷害時免死 0.75 秒（4分鐘後進化為 1.5 秒）' }], desc: '合成：石錘+短刀+騎士寬劍\n+30% 攻速、+90 物攻、+400 生命\n唯一被動：死神 - 免死 0.75s（買完4分鐘後變 1.5s）' },
     'omni_arms': { id: 'omni_arms', name: '全能武器', category: 'attack', price: 2150, recipe: ['stone_hammer', 'broad_sword', 'magic_bracelet'], stats: { atkSpeed: 0.20, pAtk: 100, cdr: 0.10 }, uniquePassives: [{ key: 'elemental_force', name: '元素之力', desc: '使用完技能後的下一次普攻附帶 100% 物理攻擊（冷卻 0.5s）' }], desc: '合成：石錘+騎士寬劍+魔力手鐲\n+20% 攻速、+100 物攻、+10% 冷卻縮減\n唯一被動：元素之力 - 技能後普攻附帶 100% 物攻（冷卻 0.5s）' },
     'satan_blade': { id: 'satan_blade', name: '撒旦之刃', category: 'attack', price: 1800, recipe: ['blood_blade', 'short_sword'], stats: { pAtk: 100, physLifesteal: 0.30 }, uniquePassives: [{ key: 'blood_feast', name: '血宴', desc: '生命低於 20% 時會在 5 秒內恢復 20% 生命值（冷卻 20s）' }], desc: '合成：嗜血刀+短劍\n+100 物理攻擊、+30% 物理吸血\n唯一被動：血宴' },
@@ -2873,17 +2873,24 @@ function upgradeSkill(skillId) {
     }
 }
 
+let joystickPendingCast = false, joystickLastXY = null;   // 施放中按下搖桿：先記著，施放結束後自動接上
 joystick.addEventListener('pointerdown', e => {
-    if (player && player.isCastingAction) return;
     joystickTouchId = e.pointerId;
     try { joystick.setPointerCapture(e.pointerId); } catch(err) {}
     const rect = joystick.getBoundingClientRect();
     joystickCenter.x = rect.left + rect.width / 2;
     joystickCenter.y = rect.top + rect.height / 2;
+    joystickLastXY = { x: e.clientX, y: e.clientY };
+    if (player && player.isCastingAction) { joystickPendingCast = true; return; }   // 以前這裡直接吃掉觸控，施放完手指還按著卻不會動（要重新碰搖桿）
+    joystickPendingCast = false;
     updateJoystick(e.clientX, e.clientY);
 });
 joystick.addEventListener('pointermove', e => {
-    if (e.pointerId === joystickTouchId) updateJoystick(e.clientX, e.clientY);
+    if (e.pointerId !== joystickTouchId) return;
+    joystickLastXY = { x: e.clientX, y: e.clientY };
+    if (joystickPendingCast && player && player.isCastingAction) return;
+    joystickPendingCast = false;
+    updateJoystick(e.clientX, e.clientY);
 });
 function releaseAllInputs() {
     joystickTouchId = null;
@@ -2894,14 +2901,20 @@ function releaseAllInputs() {
 }
 function resetJoystick(e) {
     if (e.pointerId === joystickTouchId) {
-        joystickTouchId = null;
+        joystickTouchId = null; joystickPendingCast = false;
         joystickDir = { x: 0, y: 0 };
         knob.style.transform = `translate(0px, 0px)`;
     }
 }
 joystick.addEventListener('pointerup', resetJoystick);
 joystick.addEventListener('pointercancel', resetJoystick);
-joystick.addEventListener('lostpointercapture', resetJoystick);
+joystick.addEventListener('lostpointercapture', e => {
+    // 手指其實還按著但瀏覽器放掉了指標捕捉：重新捕捉，不要把搖桿放開
+    if (e.pointerId === joystickTouchId && (e.pointerId in multiTouchDown)) {
+        try { joystick.setPointerCapture(e.pointerId); return; } catch (err) {}
+    }
+    resetJoystick(e);
+});
 window.addEventListener('pointerup', resetJoystick, true);
 window.addEventListener('pointercancel', resetJoystick, true);
 
@@ -4087,6 +4100,19 @@ class Hero extends Entity {
     
     get isSuperArmor() { return !!this._saManual || (this._saUntil || 0) > performance.now(); }   // 手動旗標 或 setCC('霸體') 的計時
     set isSuperArmor(v) { this._saManual = !!v; }
+    get isUntargetable() { return !!this._untargetable; }
+    set isUntargetable(v) {
+        v = !!v;
+        if (v && !this._untargetable) this.clearAllControls();   // 進入不可選中：先清掉自身所有控制（暈眩、緩速、沈默…）
+        this._untargetable = v;
+    }
+    clearAllControls() {
+        if (this.isStunned) this.setStatus('', 0);
+        this.isStunned = false;
+        this._isSlowed = false; this._isSilenced = false;
+        if (this.cc) Object.keys(this.cc).forEach(k => { if (k !== '霸體' && k !== '不可選中') delete this.cc[k]; });
+        this.frostSlowActive = false;
+    }
     get isSlowed() { return !!this._isSlowed; }
     set isSlowed(v) { if (v && (this.isSuperArmor || this.isUntargetable)) return; this._isSlowed = v; if (v) { this._slowAt = gameTimeSeconds; this.setCC('緩速', 2.0); } else this.clearCC('緩速'); }
     get isSilenced() { return !!this._isSilenced; }
@@ -5699,7 +5725,7 @@ function _applyEquipmentBasicAttackBonus(attacker, target, pAtkVal) {
     }
     if (b.dragonHpCd <= 0 && attacker.inventory.includes('dragon_bone_sword')) {
         b.dragonHpCd = 0.2;
-        let hpDmg = target.hp * 0.02;
+        let hpDmg = target.hp * 0.08;
         target.takeDamage(hpDmg, attacker.team, 'physical', attacker);
     }
     if (attacker.elementalReady && b.hasElementalForce && (b.elementalCd || 0) <= 0) {
@@ -9989,7 +10015,8 @@ function gameLoopCore() {
     if (!isRunning) { gtQueue.length = 0; return; }
     if (settingsOpen) { gameLoopNext(); return; }
     gtFlush();
-    if (joystickTouchId !== null && !(joystickTouchId in multiTouchDown)) { joystickTouchId = null; joystickDir = { x: 0, y: 0 }; if (knob) knob.style.transform = 'translate(0px, 0px)'; }
+    if (joystickTouchId !== null && !(joystickTouchId in multiTouchDown)) { joystickTouchId = null; joystickPendingCast = false; joystickDir = { x: 0, y: 0 }; if (knob) knob.style.transform = 'translate(0px, 0px)'; }
+    if (joystickPendingCast && joystickTouchId !== null && joystickLastXY && player && !player.isCastingAction) { joystickPendingCast = false; updateJoystick(joystickLastXY.x, joystickLastXY.y); }
     if (coreExplosion) {
         coreExplosion.t += 1 / 60;
         let sh = Math.max(0, 1 - coreExplosion.t / 2.4) * 10;
