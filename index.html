@@ -358,6 +358,14 @@
         .rank-btn { min-width:150px; padding:10px 18px; font-size:1.05rem; font-weight:900; color:#fff; border-radius:6px; cursor:pointer; border:2px solid; }
         .rank-btn-blue { background:linear-gradient(180deg,#3b82f6,#1d4ed8); border-color:#93c5fd; }
         .rank-btn-orange { background:linear-gradient(180deg,#fb923c,#ea580c); border-color:#fed7aa; }
+        .mode-pick-btn { padding: 12px 14px; text-align: center; font-weight: 900; font-size: 1rem; color: #e2e8f0; background: rgba(15,23,42,0.85); border: 1.5px solid #64748b; border-radius: 8px; cursor: pointer; }
+        .test-pick-info { display: none; color: #e2e8f0; font-size: 0.9rem; line-height: 1.7; background: rgba(15,23,42,0.7); border: 1px solid #22c55e; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+        .test-pick .test-pick-info { display: block; }
+        .test-pick .ai-diff-box, .test-pick .team-slot, .test-pick .challenger-slot { display: none !important; }
+        .pick-hero-thumb.taken { opacity: 0.3; pointer-events: none; }
+        body.test-mode #joystick, body.test-mode .controls-right, body.test-mode #status-buff-bar { display: none !important; }
+        #test-drag-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 8; pointer-events: none; touch-action: none !important; }
+        body.test-mode #test-drag-layer, body.free-cam #test-drag-layer { pointer-events: auto; cursor: grab; }
         .result-title-win { font-size: 2.6rem; font-weight: 900; color: #ffd700; letter-spacing: 2px; }
 .result-wrap { width: 96%; max-width: 980px; max-height: 96%; display: flex; flex-direction: column; background: rgba(13, 23, 38, 0.97); border: 2px solid #f3c654; border-radius: 12px; padding: 10px 14px; pointer-events: auto !important; }
 .result-head { display: flex; justify-content: center; align-items: center; gap: 26px; }
@@ -559,9 +567,9 @@
             </div>
 
             <div class="start-group">
-                <div class="mode-select-btn" id="btn-mode-1v1">
-                    <span class="icon">1v1</span>
-                    <span class="label">單挑模式</span>
+                <div class="mode-select-btn" id="btn-mode-select">
+                    <span class="icon">🎮</span>
+                    <span class="label">模式選擇</span>
                 </div>
                 <div style="display:flex; flex-direction:column; align-items:center; gap:3px;">
                     <div class="mode-select-btn" id="btn-mode-ranked" style="border-color:#f3c654;">
@@ -586,6 +594,22 @@
             <div style="display:flex; gap:14px; padding:14px; flex-wrap:wrap;">
                 <div id="chal-grid" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; flex:1 1 260px;"></div>
                 <div id="chal-detail" style="flex:1 1 220px; color:#e2e8f0; display:flex; flex-direction:column; gap:8px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="mode-modal" class="modal-backdrop hidden" style="z-index: 1700;">
+        <div class="modal-card" style="max-width: 360px; width: 90%;">
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; border-bottom:1px solid #334155;">
+                <span style="color:#f3c654; font-weight:bold; font-size:1.1rem;">模式選擇</span>
+                <button id="btn-mode-close" style="background:none; border:none; color:#e2e8f0; font-size:1.3rem; cursor:pointer;">✕</button>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:10px; padding:14px;">
+                <div class="mode-pick-btn" data-pick="ranked" style="border-color:#f3c654; color:#f3c654;">🏆 排位賽</div>
+                <div class="mode-pick-btn" data-pick="1v1">1v1</div>
+                <div class="mode-pick-btn" data-pick="3v3">3v3</div>
+                <div class="mode-pick-btn" data-pick="test1v1" style="border-color:#22c55e; color:#86efac;">🧪 測試 1v1（全 AI）</div>
+                <div class="mode-pick-btn" data-pick="test3v3" style="border-color:#22c55e; color:#86efac;">🧪 測試 3v3（全 AI）</div>
             </div>
         </div>
     </div>
@@ -666,6 +690,7 @@
             </div>
 
             <div class="pick-right-sidebar">
+                <div class="test-pick-info" id="test-pick-info"></div>
                 <div class="ai-diff-box">
                     <div class="ai-diff-title">🎮 遊戲模式</div>
                     <div class="ai-diff-grid" id="mode-grid" style="grid-template-columns: repeat(2, 1fr);">
@@ -980,7 +1005,15 @@ let aiDiffName = '中';
 window.addEventListener('DOMContentLoaded', () => { 
     initUserData(); 
     buildHeroSelectGrid();
-    bindClick('btn-mode-1v1', () => openHeroPick());
+    bindClick('btn-mode-select', () => document.getElementById('mode-modal').classList.remove('hidden'));
+    bindClick('btn-mode-close', () => document.getElementById('mode-modal').classList.add('hidden'));
+    document.querySelectorAll('.mode-pick-btn').forEach(btn => bindClickElement(btn, () => {
+        document.getElementById('mode-modal').classList.add('hidden');
+        const k = btn.dataset.pick;
+        if (k === 'ranked') openRankScreen('enter');
+        else if (k === '1v1' || k === '3v3') { gameMode = k; openHeroPick(); }
+        else openTestPick(k === 'test3v3' ? '3v3' : '1v1');
+    }));
     bindClick('btn-start-match', () => openHeroPick());
     bindClick('btn-mode-ranked', () => openRankScreen('enter'));
     bindClick('btn-rank-continue', () => rankContinue());
@@ -989,7 +1022,7 @@ window.addEventListener('DOMContentLoaded', () => {
     bindClick('btn-bp-back', () => bpCancel());
     bindClick('btn-bp-confirm', () => bpConfirmSelection());
     bindClick('bp-challenger-slot', () => openChallengerModal());
-    bindClick('btn-confirm-hero', () => confirmStartGame());
+    bindClick('btn-confirm-hero', () => { if (testPick) testPickConfirm(); else confirmStartGame(); });
     bindClick('btn-pick-back', () => backToMenuFromPick());
 bindClick('btn-settings', () => setSettingsOpen(true));
 bindClick('btn-settings-close', () => setSettingsOpen(false));
@@ -2045,10 +2078,11 @@ function buildHeroSelectGrid() {
     Object.keys(HERO_DB).forEach(key => {
         let h = HERO_DB[key];
         let div = document.createElement('div');
-        div.className = `pick-hero-thumb ${key === selectedHeroKey ? 'active' : ''}`;
+        div.className = `pick-hero-thumb ${key === selectedHeroKey ? 'active' : ''}${(testPick && testPickTaken().has(key)) ? ' taken' : ''}`;
         div.innerHTML = `<span>${h.name}</span>`;
         
         bindClickElement(div, () => {
+            if (testPick && testPickTaken().has(key)) return;
             selectedHeroKey = key;
             document.querySelectorAll('.pick-hero-thumb').forEach(el => el.classList.remove('active'));
             div.classList.add('active');
@@ -2420,15 +2454,79 @@ function castHealSpell() {
 
 function openHeroPick() {
     rankedMode = false; rankedLineup = null;   // 從一般入口進來：不是排位賽
+    testPick = null; testMode = false;
+    document.getElementById('pick-screen').classList.remove('test-pick');
     document.getElementById('menu-screen').classList.add('hidden');
     document.getElementById('pick-screen').classList.remove('hidden');
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === gameMode));
+    const slot = document.getElementById('ai-opponent-slot');
+    if (slot) slot.innerText = gameMode === '3v3' ? '敵方 3 名隨機英雄' : '電競AI對手';
     buildHeroSelectGrid();
 }
 
 function backToMenuFromPick() {
+    testPick = null;
+    document.getElementById('pick-screen').classList.remove('test-pick');
     document.getElementById('pick-screen').classList.add('hidden');
     document.getElementById('menu-screen').classList.remove('hidden');
 }
+
+// ================= 測試模式：全 AI、可自由拖曳視角 =================
+let testMode = false;          // 比賽中：全部英雄都是 AI，視角自由拖曳
+let testPick = null;           // 選角中：{ mode, blue:[], red:[] }
+let testCam = { x: 0, y: 0 };
+let deadCamInit = false;     // 一般模式：死亡自由視角是否已啟動
+function openTestPick(mode) {
+    rankedMode = false; rankedLineup = null; testMode = false;
+    gameMode = mode;
+    testPick = { mode: mode, blue: [], red: [] };
+    const first = Object.keys(HERO_DB)[0];
+    selectedHeroKey = first;
+    document.getElementById('menu-screen').classList.add('hidden');
+    document.getElementById('pick-screen').classList.add('test-pick');
+    document.getElementById('pick-screen').classList.remove('hidden');
+    updateTestPickUI();
+}
+function testPickTaken() { return new Set(testPick ? testPick.blue.concat(testPick.red) : []); }
+function updateTestPickUI() {
+    const n = testPick.mode === '3v3' ? 3 : 1;
+    const taken = testPickTaken();
+    if (taken.has(selectedHeroKey)) { const free = Object.keys(HERO_DB).find(k => !taken.has(k)); if (free) selectedHeroKey = free; }
+    buildHeroSelectGrid();
+    const h = HERO_DB[selectedHeroKey];
+    document.getElementById('stage-hero-avatar').innerText = h.name;
+    document.getElementById('selected-hero-name').innerText = h.name;
+    document.getElementById('selected-hero-type').innerText = h.type;
+    const side = testPick.blue.length < n ? '藍方' : '紅方';
+    const idx = (testPick.blue.length < n ? testPick.blue.length : testPick.red.length) + 1;
+    document.getElementById('btn-confirm-hero').innerText = `確定（${side} ${idx}/${n}）`;
+    const names = arr => arr.length ? arr.map(k => HERO_DB[k].name).join('、') : '—';
+    document.getElementById('test-pick-info').innerHTML = `<b style="color:#86efac;">🧪 測試${testPick.mode}（全 AI）</b><br>藍方（${testPick.blue.length}/${n}）：${names(testPick.blue)}<br>紅方（${testPick.red.length}/${n}）：${names(testPick.red)}<br><span style="color:#94a3b8; font-size:0.8rem;">先選藍方，選完換紅方；同一隻英雄不能重複選。</span>`;
+}
+function testPickConfirm() {
+    const n = testPick.mode === '3v3' ? 3 : 1;
+    if (testPickTaken().has(selectedHeroKey)) return;
+    (testPick.blue.length < n ? testPick.blue : testPick.red).push(selectedHeroKey);
+    if (testPick.blue.length >= n && testPick.red.length >= n) { testMode = true; confirmStartGame(); return; }
+    updateTestPickUI();
+}
+(function bindTestDrag() {   // 測試模式：在畫面上拖曳就能平移視角
+    const layer = document.createElement('div');
+    layer.id = 'test-drag-layer';
+    const hud = document.getElementById('hud-layer');
+    hud.parentNode.insertBefore(layer, hud);
+    let drag = null;
+    layer.addEventListener('pointerdown', e => { if (!(testMode || (isRunning && player && !player.alive))) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { layer.setPointerCapture(e.pointerId); } catch (err) {} });
+    layer.addEventListener('pointermove', e => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const r = layer.getBoundingClientRect(), sx = canvas.width / r.width, sy = canvas.height / r.height, z = viewZoom || 1;
+        testCam.x -= (e.clientX - drag.x) * sx / z; testCam.y -= (e.clientY - drag.y) * sy / z;
+        testCam.x = Math.max(0, Math.min(MAP_SIZE, testCam.x)); testCam.y = Math.max(0, Math.min(MAP_SIZE, testCam.y));
+        drag.x = e.clientX; drag.y = e.clientY;
+    });
+    const end = e => { if (drag && e.pointerId === drag.id) drag = null; };
+    layer.addEventListener('pointerup', end); layer.addEventListener('pointercancel', end);
+})();
 
 function startCoreExplosion(b, winnerTeam, text) {
     if (coreExplosion) return;
@@ -2700,6 +2798,8 @@ function backToLobby() {
     document.getElementById('menu-screen').classList.remove('hidden');
     isRunning = false;
     activeSkillDrag = null;
+    testMode = false; testPick = null; camOverride = null; deadCamInit = false;
+    document.body.classList.remove('test-mode'); document.body.classList.remove('free-cam');
 }
 
 let settingsOpen = false;
@@ -2800,6 +2900,17 @@ function confirmStartGame() {
         [blueTower, redTower].forEach(t => { t.maxHp = 40000; t.hp = 40000; });
         [blueTower2, redTower2].forEach(t => { t.maxHp = 30000; t.hp = 30000; });
 
+        if (testMode) {   // 測試 3v3：六隻全是 AI，player 只是「藍方第一隻」（用來當鏡頭／介面參考，不由玩家操作）
+            let sp = [spawnPos('blue', 0), spawnPos('blue', 1), spawnPos('blue', 2), spawnPos('red', 0), spawnPos('red', 1), spawnPos('red', 2)];
+            let keys6 = testPick.blue.concat(testPick.red);
+            let hs = keys6.map((k, i) => new Hero(sp[i].x, sp[i].y, i < 3 ? 'blue' : 'red', k, false, 1.0));
+            player = hs[0];
+            aiHeroes = hs.slice();
+            aiHero = hs[3];
+            aiHeroes.forEach(h => runAiShopping(h));
+            entities.push(new Building(fountainPos('blue').x, fountainPos('blue').y, 'blue', 'fountain'), new Building(fountainPos('red').x, fountainPos('red').y, 'red', 'fountain'));
+            entities.push(blueCore, redCore, blueTower, redTower, blueTower2, redTower2, ...aiHeroes);
+        } else {
         let humanSlot = (rankedMode && rankedLineup) ? rankedLineup.humanSlot : 0;   // 排位賽：玩家在藍方的第幾個位置是 BP 時隨機決定的
         let blueKeys = pool.slice(0, 3), redKeys = pool.slice(3, 6);
         let allyKeys = blueKeys.filter((_, i) => i !== humanSlot);
@@ -2815,6 +2926,7 @@ function confirmStartGame() {
         aiHeroes.forEach(h => runAiShopping(h));
         entities.push(new Building(fountainPos('blue').x, fountainPos('blue').y, 'blue', 'fountain'), new Building(fountainPos('red').x, fountainPos('red').y, 'red', 'fountain'));
         entities.push(blueCore, redCore, blueTower, redTower, blueTower2, redTower2, player, ...aiHeroes);
+        }
     } else {
         let keys = Object.keys(HERO_DB).filter(k => k !== selectedHeroKey);
         randomAiKey = keys[Math.floor(Math.random() * keys.length)];
@@ -2824,6 +2936,15 @@ function confirmStartGame() {
         blueTower = new Building(850, MAP_SIZE - 850, 'blue', 'tower');
         redTower = new Building(MAP_SIZE - 850, 850, 'red', 'tower');
 
+        if (testMode) {   // 測試 1v1：兩隻都是 AI
+            let sb = spawnPos('blue', 0), sr = spawnPos('red', 0);
+            player = new Hero(sb.x, sb.y, 'blue', testPick.blue[0], false, 1.0);
+            aiHero = new Hero(sr.x, sr.y, 'red', testPick.red[0], false, 1.0);
+            aiHeroes = [player, aiHero];
+            aiHeroes.forEach(h => runAiShopping(h));
+            entities.push(new Building(fountainPos('blue').x, fountainPos('blue').y, 'blue', 'fountain'), new Building(fountainPos('red').x, fountainPos('red').y, 'red', 'fountain'));
+            entities.push(blueCore, redCore, blueTower, redTower, ...aiHeroes);
+        } else {
         let sb = spawnPos('blue', 0), sr = spawnPos('red', 0);
         player = new Hero(sb.x, sb.y, 'blue', selectedHeroKey, true, 1.0);
         aiHero = new Hero(sr.x, sr.y, 'red', randomAiKey, false, aiMultiplier);
@@ -2832,8 +2953,11 @@ function confirmStartGame() {
 
         entities.push(new Building(fountainPos('blue').x, fountainPos('blue').y, 'blue', 'fountain'), new Building(fountainPos('red').x, fountainPos('red').y, 'red', 'fountain'));
         entities.push(blueCore, redCore, blueTower, redTower, player, aiHero);
+        }
     }
     minionSpawnTimer = 0; minionWaveInterval = 300; minionWaveCount = 0;
+    document.body.classList.toggle('test-mode', testMode); deadCamInit = false;
+    if (testMode) { testCam.x = MAP_SIZE / 2; testCam.y = MAP_SIZE / 2; camOverride = testCam; }
 
     updateTopScopeUI();
     updateQuickBuyButton();
@@ -5639,7 +5763,7 @@ function getHeroPassiveBarInfo(h) {
     if (h.heroKey === 'moyan') {
         let ann = h.moAmmo === 'ann';
         if (h.moUlt) return { ratio: (h.moUlt.as || 0) / 5, segments: 5, color: '#e040fb', label: `魔神裁決 · 攻速 +${(h.moUlt.as || 0) * 5}%` };
-        return { ratio: (h.moSwitchCd || 0) > 0 ? 1 - h.moSwitchCd : 1, segments: 1, color: ann ? '#a855f7' : '#f97316', label: `${ann ? '湮滅彈' : '破甲彈'}${h.moEnh ? ' · 強普就緒' : ''}` };
+        return { ratio: (h.moSwitchCd || 0) > 0 ? 1 - h.moSwitchCd / MO_SWITCH_CD : 1, segments: 1, color: ann ? '#a855f7' : '#f97316', label: `${ann ? '湮滅彈' : '破甲彈'}${h.moEnh ? ' · 強普就緒' : ''}` };
     }
     if (h.heroKey === 'kegelus') return { ratio: (h.kgStacks || 0) / 6, segments: 6, color: '#38bdf8', label: `連擊 ${h.kgStacks || 0}/6` };
     if (h.heroKey === 'duanyue') return { ratio: (h.dyMountain || 0) / 100, segments: 5, color: (h.dyMountain || 0) >= 100 ? '#fde047' : '#d97706', label: `山勢 ${Math.floor(h.dyMountain || 0)}/100` };
@@ -6781,6 +6905,7 @@ function lxBeastAttack(beast, target) {
     target.takeDamage(dmg, owner.team, 'magical', owner);
     applyEquipmentSkillHitBonus(owner, target);
     applyEquipmentBasicAttackBonus(owner, target, owner.getEffectiveAtk ? owner.getEffectiveAtk() : 0);
+    sageAddStack(owner);   // 賢者領域：星獸每次攻擊也疊層
     damageTexts.push({ x: target.x, y: target.y - 35 - (beast.big ? 10 : 0), value: `${Math.floor(dmg)}`, color: '#c084fc', life: 0.8 });
     lxAddMark(owner, target);
     // 集中攻擊：同一時間有 2 隻以上星獸打同一目標，這些星獸獲得 2 秒 +30% 移動速度
@@ -6893,6 +7018,7 @@ function lxWorldTick() {
 }
 
 // ===== 魔閻（魔能彈匣） =====
+const MO_SWITCH_CD = 10;   // 換槍（切換彈藥）時間，秒
 const MO_RAPID_T = 5;   // 一技速射狀態持續秒數
 function moCds(h) { return h.isPlayer ? skillCooldowns : h.aiCds; }
 function moLv(h, id) { return (h.isPlayer ? skillLevels[id] : (h.aiLvls ? h.aiLvls[id] : 1)) || 1; }
@@ -6938,7 +7064,7 @@ function moHit(h, e, dmg, type, o) {
 function moSwitchAmmo(h) {
     if (!h || !h.alive || h.isReviving || (h.moSwitchCd || 0) > 0) return false;
     h.moAmmo = h.moAmmo === 'ann' ? 'break' : 'ann';
-    h.moSwitchCd = 1;   // 切換後 1 秒內不能再切換
+    h.moSwitchCd = MO_SWITCH_CD;   // 切換後 10 秒內不能再切換（換槍時間）
     h.moEnh = true;     // 切換後下一次普攻強化
     if (h.moUlt) h.moSpeedT = 1;   // 大招期間：切換彈藥 +10% 移速 1 秒
     let ann = h.moAmmo === 'ann';
@@ -9595,6 +9721,7 @@ function updateTopScopeUI() {
 }
 
 function updateStatusBuffBar() {
+    if (testMode) return;
     const bar = document.getElementById('status-buff-bar');
     if (!bar || !player) return;
 
@@ -9742,6 +9869,7 @@ function updateStatusBuffBar() {
 }
 
 function updateSkillUI() {
+    if (testMode) return;   // 測試模式沒有玩家操作介面
     if (!player) return;
 
     const healPill = document.getElementById('status-heal-pill');
@@ -9877,6 +10005,7 @@ function updateSkillUI() {
 }
 
 function isVisibleToTeam(e, team) {
+    if (testMode) return true;   // 測試模式：雙方都看得見
     if (sentinels.some(st => st.team === team && Math.hypot(st.x - e.x, st.y - e.y) <= st.r + e.radius)) return true;
     return entities.some(v => v.alive && v.team === team && (v instanceof Hero || v instanceof Minion || (v instanceof Building && v.type === 'tower')) && Math.hypot(v.x - e.x, v.y - e.y) <= 300 + e.radius);
 }
@@ -10051,7 +10180,7 @@ function gameLoopCore() {
     passiveExpTimer++;
     if (passiveExpTimer >= 60) {
         passiveExpTimer = 0;
-        if (player && player.alive) player.gainExpAndGold(1, 2);
+        if (player && player.alive && !testMode) player.gainExpAndGold(1, 2);   // 測試模式：player 已在 aiHeroes 裡，避免重複給
         if (player && !player.alive && player.heroKey === 'su') player.gainExpAndGold(0, 3);
         aiHeroes.forEach(h => { if (!h.alive && !h.isReviving && h.heroKey === 'su') h.gainExpAndGold(0, 3); });   // 蘇：死亡時每秒 3 金
         aiHeroes.forEach(h => { if (h.alive) h.gainExpAndGold(1, 2); });
@@ -10289,6 +10418,19 @@ function gameLoopCore() {
     xyFoxOrbTick();
     sjWorldTick();
     if (player && player.heroKey === 'su' && (++suUiFrame % 6 === 0)) updateSkillUI();
+
+    {   // 自由視角：測試模式一直開著；一般模式只有「自己死亡」期間開啟（拖曳畫面或點小地圖都會移動 testCam），復活後鏡頭回到跟著自己
+        const deadFree = !testMode && player && !player.alive;
+        document.body.classList.toggle('free-cam', testMode || !!deadFree);
+        if ((testMode || deadFree) && !coreExplosion) {
+            if (deadFree && !deadCamInit) { deadCamInit = true; testCam.x = player.x; testCam.y = player.y; }
+            if (camOverride && camOverride !== testCam) { testCam.x = camOverride.x; testCam.y = camOverride.y; }
+            camOverride = testCam;
+        } else if (deadCamInit && !testMode) {
+            deadCamInit = false;
+            if (camOverride === testCam) camOverride = null;
+        }
+    }
 
     if (camOverride) {
         camera.x = camOverride.x - canvas.width / 2;
