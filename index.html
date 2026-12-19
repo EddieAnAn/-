@@ -2226,8 +2226,17 @@ function bpAdvancePick(first) {
     bpState.selectedKey = null;
     if (!first) bpState.pickIdx++;
     if (bpState.pickIdx >= bpState.pickOrder.length) { bpStartFinalPhase(); return; }
-    bpState.timeLeft = 10;
+    bpState.timeLeft = 30;   // 選角時間 30 秒
     bpRender();
+    { let curSeat = bpState.pickOrder[bpState.pickIdx];
+      if (!curSeat.isHuman) {   // AI 在 10 秒內的隨機時間選角
+        bpState.aiTimeouts.push(setTimeout(() => {
+            if (!bpState || bpState.pickOrder[bpState.pickIdx] !== curSeat || curSeat.pick) return;
+            let pool = bpAvailablePool();
+            if (pool.length) curSeat.pick = pool[Math.floor(Math.random() * pool.length)];
+            bpAdvancePick();
+        }, 800 + Math.random() * 9200));
+      } }
     bpState.timerId = setInterval(() => {
         if (!bpState) return;
         bpState.timeLeft -= 0.1;
@@ -3982,7 +3991,7 @@ class Hero extends Entity {
         b.cdr = Math.min(0.40, b.cdr);
         this.equipBonuses = b;
 
-        this.maxHp = this.baseGrowthHpTotal + b.maxHp + (this.dyStacks || 0) * 400;
+        this.maxHp = this.baseGrowthHpTotal + b.maxHp + (this.dyStacks || 0) * 200;
         let hpDiff = this.maxHp - prevMaxHp;
         if (hpDiff > 0) this.hp = Math.min(this.maxHp, this.hp + hpDiff);
         else if (this.hp > this.maxHp) this.hp = this.maxHp;
@@ -4152,7 +4161,7 @@ class Hero extends Entity {
             if (this.isPlayer) unallocatedPoints++;
             let hpGain = Math.round(this.heroData.hpGrowth * this.statMultiplier);
             this.baseGrowthHpTotal += hpGain;
-            this.maxHp = this.baseGrowthHpTotal + this.equipBonuses.maxHp + (this.dyStacks || 0) * 400; 
+            this.maxHp = this.baseGrowthHpTotal + this.equipBonuses.maxHp + (this.dyStacks || 0) * 200; 
             this.hp = Math.min(this.maxHp, this.hp + hpGain);
             if (this.isPlayer) { triggerAnnouncement(`恭喜升到 Lv.${this.level}！`, '#00e676'); }
             reqExp = LEVEL_EXP_TABLE[this.level] || 150;
@@ -4661,7 +4670,14 @@ function dyMountainReduction(h) {
     let m = h.dyMountain || 0;
     return m >= 100 ? 0.25 : (m >= 80 ? 0.20 : (m >= 60 ? 0.15 : (m >= 40 ? 0.10 : (m >= 20 ? 0.05 : 0))));   // 山勢減傷（不疊加）
 }
-function dyAddMountain(h, n) { h.dyMountain = Math.min(100, (h.dyMountain || 0) + n); }
+function dyAddMountain(h, n) {
+    let before = h.dyMountain || 0;
+    h.dyMountain = Math.min(100, before + n);
+    if (before < 100 && h.dyMountain >= 100) {   // 山勢到達 100：刷新一技能
+        dyCds(h)[1] = 0;
+        damageTexts.push({ x: h.x, y: h.y - 55, value: '山勢圓滿！一技刷新', color: '#fde047', life: 1.0 });
+    }
+}
 function dyPush(e, dx, dy, dist, sec) {   // 擊退：在 sec 秒內往 (dx,dy) 推 dist
     let l = Math.hypot(dx, dy) || 1;
     let frames = Math.max(1, Math.round(sec * 60));
@@ -6708,7 +6724,7 @@ function lxBeastAttack(beast, target) {
     if (pack.length >= 2) pack.forEach(b => { b.speedBoostT = 2; });
     if (beast.big && (target.lxMarks || 0) >= 3 && target.lxOwner === owner && !owner.lxUltConsumed) {
         owner.lxUltConsumed = true;   // 吞噬標記：此效果每次大招只能觸發一次
-        let ex = calcRandomDmg(400 + (lxLv(owner, 3) - 1) * 80 + mAtk * 1.0);
+        let ex = calcRandomDmg(400 + (lxLv(owner, 3) - 1) * 80 + mAtk * 0.8);
         target.takeDamage(ex, owner.team, 'magical', owner);
         damageTexts.push({ x: target.x + 14, y: target.y - 58, value: `吞噬 ${Math.floor(ex)}`, color: '#ffffff', life: 1.0 });
         target.lxMarks = 0; target.lxMarkT = 0;
@@ -7010,11 +7026,11 @@ function performAttackAs(player, mode = 'normal') {
                     if (!player) return;
                     player.isCastingAction = false;
                     if (nearestTarget.alive) {
-                        let dashDmg = calcRandomDmg(400 + pAtkVal * 0.10);
+                        let dashDmg = calcRandomDmg(500 + pAtkVal * 0.20);
                         let hpBefore = nearestTarget.hp + (nearestTarget.shield || 0);
                         nearestTarget.takeDamage(dashDmg, player.team, 'physical', player);
                         let dealtDmg = Math.max(0, hpBefore - (nearestTarget.hp + (nearestTarget.shield || 0)));
-                        let dashHeal = dealtDmg * 0.8 * healMult(player);
+                        let dashHeal = dealtDmg * 1.0 * healMult(player);
                         if (dashHeal > 0) {
                             player.hp = Math.min(player.maxHp, player.hp + dashHeal);
                             damageTexts.push({ x: player.x, y: player.y - 50, value: `+${Math.floor(dashHeal)}`, color: '#00e676', life: 0.8 });
@@ -7508,8 +7524,8 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
         let enh = false;
         if (skillId <= 2 && (player.dyMountain || 0) >= 100) {   // 山勢 100：強化並消耗全部
             enh = true; player.dyMountain = 0;
-            player.dyStacks = (player.dyStacks || 0) + 1;   // 每用完一次強化技能：+10 雙防、+400 生命（無上限）
-            player.maxHp += 400; player.hp += 400;
+            player.dyStacks = (player.dyStacks || 0) + 1;   // 每用完一次強化技能：+10 雙防、+200 生命（無上限）
+            player.maxHp += 200; player.hp += 200;
         }
         if (skillId === 1) {   // 裂山斬：防禦架勢 0.8 秒
             skillCooldowns[1] = Math.max(3, 8 - (sLv - 1) * 0.5) * cdrMult;
@@ -8125,7 +8141,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
 
             skillCooldowns[1] = Math.max(0, (skillCooldowns[1] || 0) - 1.0);
 
-            let hpPct = Math.max(0.001, Math.floor(pAtkBonus / 10) * 0.001);
+            let hpPct = Math.max(0.01, Math.floor(pAtkBonus / 10) * 0.001);   // 每段額外最大生命值真實傷害：最低 1%
             let trueDmg = calcRandomDmg(300 + (sLv - 1) * 20 + pAtkBonus * 0.1 + targetEnemy.maxHp * hpPct + (stg === 2 ? targetEnemy.maxHp * 0.02 : 0));
             targetEnemy.takeDamage(trueDmg, player.team, 'true', player);
             applyEquipmentSkillHitBonus(player, targetEnemy);
