@@ -723,6 +723,10 @@
                 <span class="cd-badge" id="active-item-cd-2">就緒</span>
             </div>
 
+            <div class="active-item-btn hidden" id="btn-ammo" style="bottom:160px; right:92px; border-color:#f97316;">
+                <span id="ammo-name">破甲</span>
+                <span class="cd-badge" id="ammo-cd">切換</span>
+            </div>
             <div class="attack-btn" id="btn-attack">普攻</div>
             <div class="mini-atk-btn" id="btn-lasthit">補兵</div>
             <div class="mini-atk-btn" id="btn-push">推塔</div>
@@ -1015,6 +1019,7 @@ bindClick('challenger-slot', () => openChallengerModal());
 bindClick('btn-chal-close', () => document.getElementById('challenger-modal').classList.add('hidden'));
     bindClick('btn-heal-spell', () => castHealSpell());
     bindClick('btn-active-item', () => triggerActiveItemSkill(0));
+    bindClick('btn-ammo', () => { if (player && player.heroKey === 'moyan') moSwitchAmmo(player); });
     bindClick('btn-active-item-2', () => triggerActiveItemSkill(1));
 
     bindClick('top-hud', () => {
@@ -1982,6 +1987,11 @@ const HERO_DB = {
         name: '凱格路士', type: '戰士 / 水族館連擊', role: 'warrior', baseHp: 9300, hpGrowth: 360,
         atk: 100, atkGrowth: 12, atkInterval: 0.5, atkRecovery: 0.2, range: 120,
         skillConfig: { 1: { type: 'direction', range: 150, width: 60 }, 2: { type: 'range', range: 150 }, 3: { type: 'range', range: 150 } }
+    },
+    'moyan': {
+        name: '魔閻', type: '射手 / 魔能彈匣', role: 'shooter', baseHp: 7800, hpGrowth: 285,
+        atk: 180, atkGrowth: 13, atkInterval: 0.5, atkRecovery: 0.25, range: 240,
+        skillConfig: { 1: { type: 'range', range: 240 }, 2: { type: 'direction', range: 240, width: 60 }, 3: { type: 'range', range: 240 } }
     },
 };
 
@@ -3021,6 +3031,8 @@ document.querySelectorAll('.skill-btn').forEach(btn => {
             cfg = yhAimCfg(player, skillId);
         } else if (player.heroKey === 'xinglu') {
             cfg = xlAimCfg(player, skillId);
+        } else if (player.heroKey === 'moyan') {
+            cfg = moAimCfg(player, skillId);
         } else if (player.heroKey === 'zhuxing') {
             cfg = zxAimCfg(player, skillId);
         } else if (player.heroKey === 'duanyue' && skillId === 3) {
@@ -3225,6 +3237,7 @@ class Entity {
         if (attackerEntity && attackerEntity !== this) {
             if ((attackerEntity.weakenedT || 0) > 0) dmg *= 0.8;   // 弱化：敵人輸出 -20%（含真實、額外傷害）
             if ((attackerEntity.frenzyT || 0) > 0) dmg *= 1.1;     // 狂熱：+10% 輸出
+            if (attackerEntity.heroKey === 'moyan' && (this.moVulnT || 0) > gameTimeSeconds && this.moVulnBy === attackerEntity) dmg *= 1.1;   // 魔閻二技（湮滅彈）：受到魔閻的傷害 +10%
         }
         if ((this.weakenSelfT || 0) > 0) dmg *= 0.8;               // 弱化：自身減傷 20%
         if (this instanceof Hero) {
@@ -3991,7 +4004,7 @@ class Hero extends Entity {
         b.cdr = Math.min(0.40, b.cdr);
         this.equipBonuses = b;
 
-        this.maxHp = this.baseGrowthHpTotal + b.maxHp + (this.dyStacks || 0) * 200;
+        this.maxHp = this.baseGrowthHpTotal + b.maxHp + (this.dyStacks || 0) * 100;
         let hpDiff = this.maxHp - prevMaxHp;
         if (hpDiff > 0) this.hp = Math.min(this.maxHp, this.hp + hpDiff);
         else if (this.hp > this.maxHp) this.hp = this.maxHp;
@@ -4015,8 +4028,12 @@ class Hero extends Entity {
             }
         }
 
-        if (this.heroKey === 'duanyue' && (this.dyStacks || 0) > 0) { pDef += this.dyStacks * 10; mDef += this.dyStacks * 10; }
         if ((this.zxMarks || 0) > 0) pDef *= (1 - 0.02 * this.zxMarks);
+        if (this.moArmor || this.moArmor2 || this.moS2ArmT) {   // 魔閻：破甲（被動每層 4% 雙防、一技每層 2% 物防、二技 15% 物防）
+            let n1 = moCount(this.moArmor), n2 = moCount(this.moArmor2);
+            pDef *= (1 - 0.04 * n1) * (1 - 0.02 * n2) * ((this.moS2ArmT || 0) > gameTimeSeconds ? 0.85 : 1);
+            mDef *= (1 - 0.04 * n1);
+        }
 
         if ((this.mDefDownT || 0) > 0) mDef *= 0.9;   // 達爾西一技：破除 10% 魔法防禦
         if (this.heroKey === 'liliana' && (this.lilMAtkUntil || 0) > performance.now()) mAtk += 80;
@@ -4161,7 +4178,7 @@ class Hero extends Entity {
             if (this.isPlayer) unallocatedPoints++;
             let hpGain = Math.round(this.heroData.hpGrowth * this.statMultiplier);
             this.baseGrowthHpTotal += hpGain;
-            this.maxHp = this.baseGrowthHpTotal + this.equipBonuses.maxHp + (this.dyStacks || 0) * 200; 
+            this.maxHp = this.baseGrowthHpTotal + this.equipBonuses.maxHp + (this.dyStacks || 0) * 100; 
             this.hp = Math.min(this.maxHp, this.hp + hpGain);
             if (this.isPlayer) { triggerAnnouncement(`恭喜升到 Lv.${this.level}！`, '#00e676'); }
             reqExp = LEVEL_EXP_TABLE[this.level] || 150;
@@ -5357,6 +5374,7 @@ Hero.prototype.update = function() {
     if ((this.healSpeedT || 0) > 0) speedMult += 0.30;   // 治癒：加速 30%
     if ((this.hasteT || 0) > 0) speedMult += 0.40;   // 疾走：跑速 +40%
     if ((this.dxSpeedT || 0) > 0) speedMult += 0.20;     // 達爾西一技：加速 20%
+    if ((this.moSpeedT || 0) > 0) speedMult += 0.10;     // 魔閻大招：切換彈藥 +10% 移速 1 秒
     if (this.heroKey === 'zhuxing' && this.zxUlt && this.zxUlt.charge) speedMult -= 0.30;
     if (this.heroKey === 'yingren') {   // 新版影刃：低血量加速
         if ((this.yhLowHpSpd || 0) > 0) speedMult += 0.20;
@@ -5432,6 +5450,7 @@ Hero.prototype.aiTryCast = function(target, hero, dist) {
         if (!this.aiLvls[sid] && !(this.heroKey === 'ligang' && sid === 3)) continue;
         if (this.heroKey === 'ligang' && sid === 3 && (this.lgCharges || 0) <= 0) continue;
         let ready = this.aiCds[sid] <= 0;
+        if (this.heroKey === 'moyan' && sid === 3 && this.moUlt && this.moUlt.t >= 2.5) continue;   // 魔閻 AI：大招後段才放終結射擊
         if (this.heroKey === 'xiaoqing' && sid === 3 && this.xiaoqingS3Stage2Ready) ready = (this.xiaoqingS3Stage2Cd || 0) <= 0;
         if (this.heroKey === 'florentino' && sid === 2 && this.florentinoS2Stage > 1 && this.florentinoS2WindowTimer > 0) ready = (this.florentinoS2LockCd || 0) <= 0;
         if (!ready) continue;
@@ -5459,6 +5478,7 @@ Hero.prototype.aiTryCast = function(target, hero, dist) {
 Hero.prototype.runAi = function(speed, distToFountain) {
     if (this.aiSkillCooldownTimer > 0) this.aiSkillCooldownTimer--;
     for (let k = 1; k <= 3; k++) if (this.aiCds[k] > 0) this.aiCds[k] = Math.max(0, this.aiCds[k] - 1 / 60);
+    if (this.heroKey === 'moyan') moAiTick(this);
     let l3 = this.level >= 12 ? 3 : (this.level >= 8 ? 2 : (this.level >= 4 ? 1 : 0));
     let rest = this.level - l3;
     let l1 = Math.min(5, Math.max(1, Math.ceil(rest / 2)));
@@ -5551,6 +5571,11 @@ function getAttackRangeOf(player) {
     if (player.heroKey === 'xuanying' && (player.xyEnhType || 0) > 0) attackRange = 240;
     if (player.heroKey === 'duanyue' && player.dyEnh) attackRange = 240;   // 強化普攻為長距離
     if (player.heroKey === 'zhuxing') attackRange = (player.zxStance === 'near') ? 60 : 240;
+    if (player.heroKey === 'moyan') {   // 魔閻：速射破甲彈＝中距離(150)、速射湮滅彈＝加長(300)、大招 ×1.3
+        attackRange = 240;
+        if (player.moRapid) attackRange = player.moRapid.mode === 'ann' ? 300 : 150;
+        if (player.moUlt) attackRange *= 1.3;
+    }
     if (player.heroKey === 'ligang' && ((player.lgEnh || 0) > 0 || (player.lgLong || 0) > 0)) attackRange = 240;   // 強普／長普攻為長距離   // 遠月長距離／近月短距離
     if (player.heroKey === 'yingren' && player.yhEnh) attackRange = 240;   // 強化普攻（瞬身）為中距離，拉遠鎖定範圍方便觸發
     if (player.heroKey === 'darxi' && player.dxEnhAtk) attackRange = 280;   // 強化普攻距離 +40
@@ -5582,6 +5607,11 @@ function getHeroPassiveBarInfo(h) {
     if (h.heroKey === 'ligang') return { ratio: (h.lgCharges || 0) / lgMaxCharges(h), segments: lgMaxCharges(h), color: '#c084fc', label: `大招存能 ${h.lgCharges || 0}/${lgMaxCharges(h)}` };
     if (h.heroKey === 'liexing') return { ratio: (h.lxBeastCount || 0) / 5, segments: 5, color: '#a78bfa', label: `星獸 ${h.lxBeastCount || 0}/5` };
     if (h.heroKey === 'zhuxing') return { ratio: (h.zxString || 0) / 2, segments: 2, color: '#7dd3fc', label: `${h.zxStance === 'near' ? '近月' : '遠月'} · 弦力 ${h.zxString || 0}/2` };
+    if (h.heroKey === 'moyan') {
+        let ann = h.moAmmo === 'ann';
+        if (h.moUlt) return { ratio: (h.moUlt.as || 0) / 5, segments: 5, color: '#e040fb', label: `魔神裁決 · 攻速 +${(h.moUlt.as || 0) * 5}%` };
+        return { ratio: (h.moSwitchCd || 0) > 0 ? 1 - h.moSwitchCd : 1, segments: 1, color: ann ? '#a855f7' : '#f97316', label: `${ann ? '湮滅彈' : '破甲彈'}${h.moEnh ? ' · 強普就緒' : ''}` };
+    }
     if (h.heroKey === 'kegelus') return { ratio: (h.kgStacks || 0) / 6, segments: 6, color: '#38bdf8', label: `連擊 ${h.kgStacks || 0}/6` };
     if (h.heroKey === 'duanyue') return { ratio: (h.dyMountain || 0) / 100, segments: 5, color: (h.dyMountain || 0) >= 100 ? '#fde047' : '#d97706', label: `山勢 ${Math.floor(h.dyMountain || 0)}/100` };
     if (h.heroKey === 'sajia') return { ratio: (h.sjEnh || 0) > 0 ? 1 : (h.sjAtkCnt || 0) / 3, segments: 3, color: (h.sjEnh || 0) > 0 ? '#a78bfa' : '#38bdf8', label: (h.sjEnh || 0) > 0 ? '強化普攻就緒' : `普攻 ${h.sjAtkCnt || 0}/3` };
@@ -5780,6 +5810,7 @@ function kgAsBonus(p) {   // 凱格路士：連擊每層 +10%、水族館每層 
 function atkSpeedBonusOf(p) {
     let b = (p.equipBonuses.atkSpeed || 0) + (p.heroKey === 'maga' ? (p.magaStacks || 0) * 0.05 : 0);
     if (p.heroKey === 'kegelus') b += kgAsBonus(p);
+    if (p.heroKey === 'moyan') b += moAsBonus(p);
     return b;
 }
 function atkSpeedMultOf(p) {
@@ -6825,6 +6856,188 @@ function lxWorldTick() {
     });
 }
 
+// ===== 魔閻（魔能彈匣） =====
+const MO_RAPID_T = 4;   // 一技換彈完成後，速射狀態持續秒數
+function moCds(h) { return h.isPlayer ? skillCooldowns : h.aiCds; }
+function moLv(h, id) { return (h.isPlayer ? skillLevels[id] : (h.aiLvls ? h.aiLvls[id] : 1)) || 1; }
+function moFullCd(h, id) {
+    let lv = moLv(h, id), cdr = 1 - (h.equipBonuses.cdr || 0);
+    if (id === 1) return Math.max(1, 8 - (lv - 1) * 0.4) * cdr;
+    if (id === 2) return Math.max(1, 12 - (lv - 1) * 0.6) * cdr;
+    return Math.max(1, 40 - (lv - 1) * 4) * cdr;
+}
+function moAimCfg(h, id) {
+    if (id === 2 || (id === 3 && h.moUlt)) return { type: 'direction', range: 240, width: 60 };
+    return { type: 'range', range: 240 };
+}
+function moAsBonus(p) {   // 速射破甲彈 +50% 攻速；大招每層 +5%
+    let b = 0;
+    if (p.moRapid && p.moRapid.mode === 'break') b += 0.5;
+    if (p.moUlt) b += (p.moUlt.as || 0) * 0.05;
+    return b;
+}
+function moCount(arr) { let n = 0; if (arr) for (const x of arr) if (x > gameTimeSeconds) n++; return n; }
+function moAddArmor(e) {   // 被動破甲：每層 4% 雙防、持續 4 秒、最多 5 層，每層獨立計時
+    if (!(e instanceof Hero)) return;
+    let a = (e.moArmor || []).filter(x => x > gameTimeSeconds);
+    a.push(gameTimeSeconds + 4);
+    if (a.length > 5) { a.sort((p, q) => p - q); a.shift(); }
+    e.moArmor = a;
+    damageTexts.push({ x: e.x, y: e.y - 62, value: `破甲 ${a.length}`, color: '#fdba74', life: 0.8 });
+}
+function moAddArmor2(e) {   // 一技速射破甲彈：額外 2% 物防、最多 3 層，每層 4 秒
+    if (!(e instanceof Hero)) return;
+    let a = (e.moArmor2 || []).filter(x => x > gameTimeSeconds);
+    a.push(gameTimeSeconds + 4);
+    if (a.length > 3) { a.sort((p, q) => p - q); a.shift(); }
+    e.moArmor2 = a;
+}
+function moHit(h, e, dmg, type, o) {
+    o = o || {};
+    e.takeDamage(dmg, h.team, type, h);
+    damageTexts.push({ x: e.x + (o.dx || 0), y: e.y - 35 - (o.dy || 0), value: `${Math.floor(dmg)}`, color: type === 'magical' ? '#c084fc' : '#facc15', life: 0.8 });
+    if (o.skill) applyEquipmentSkillHitBonus(h, e);
+}
+function moSwitchAmmo(h) {
+    if (!h || !h.alive || h.isReviving || (h.moSwitchCd || 0) > 0) return false;
+    h.moAmmo = h.moAmmo === 'ann' ? 'break' : 'ann';
+    h.moSwitchCd = 1;   // 切換後 1 秒內不能再切換
+    h.moEnh = true;     // 切換後下一次普攻強化
+    if (h.moUlt) h.moSpeedT = 1;   // 大招期間：切換彈藥 +10% 移速 1 秒
+    let ann = h.moAmmo === 'ann';
+    damageTexts.push({ x: h.x, y: h.y - 60, value: ann ? '湮滅彈' : '破甲彈', color: ann ? '#c084fc' : '#fb923c', life: 0.8 });
+    skillEffects.push({ x: h.x, y: h.y, life: 0.3, size: 45, color: ann ? 'rgba(168,85,247,0.4)' : 'rgba(249,115,22,0.4)', team: h.team });
+    if (h === getHumanPlayer()) { updateSkillUI(); updateStatusBuffBar(); }
+    return true;
+}
+function moBasicAttack(h, t, raw, pAtkVal) {
+    let mult = atkSpeedMultOf(h);
+    h.atkCooldown = Math.round(0.5 * mult * 60);
+    h.attackLockTimer = Math.round(0.25 * mult * 60);
+    let ann = h.moAmmo === 'ann', type = ann ? 'magical' : 'physical', hero = t instanceof Hero;
+    moHit(h, t, calcRandomDmg(raw), type, {});
+    if (hero) {
+        if (!ann) moAddArmor(t);   // 破甲彈：命中英雄降低 4% 雙防
+        else if ((t.moAnnUntil || 0) <= gameTimeSeconds) {   // 湮滅彈：額外 1.5% 最大生命魔法傷害（同目標每秒最多一次）
+            t.moAnnUntil = gameTimeSeconds + 1;
+            moHit(h, t, t.maxHp * 0.015, 'magical', { dx: 12, dy: 10 });
+        }
+    }
+    if (h.moEnh) {   // 切換彈藥後的強化普攻
+        h.moEnh = false;
+        moHit(h, t, calcRandomDmg(150 + (h.level - 1) * 20 + pAtkVal * 0.4), type, { dx: -12, dy: 22 });
+        damageTexts.push({ x: h.x, y: h.y - 60, value: '強化普攻', color: '#fbbf24', life: 0.7 });
+    }
+    let rp = h.moRapid;
+    if (rp) {   // 一技速射狀態
+        let l1 = moLv(h, 1);
+        if (rp.mode === 'break') {
+            moHit(h, t, calcRandomDmg(80 + (l1 - 1) * 10 + pAtkVal * 0.25), 'physical', { dx: 14, dy: 34 });
+            if (hero) moAddArmor2(t);
+        } else {
+            moHit(h, t, calcRandomDmg(120 + (l1 - 1) * 15 + pAtkVal * 0.35), 'magical', { dx: 14, dy: 34 });
+            if (hero) { t.isSlowed = true; t.slowFactor = 0.15; gameTimeout(() => { if (t) t.isSlowed = false; }, 500); }
+        }
+    }
+    if (h.moUlt && hero) {   // 大招：額外 1% 最大生命傷害、攻速疊層
+        moHit(h, t, t.maxHp * 0.01, type, { dx: -14, dy: 46 });
+        h.moUlt.as = Math.min(5, (h.moUlt.as || 0) + 1);
+    }
+    applyEquipmentBasicAttackBonus(h, t, pAtkVal);
+    attackEffects.push({ x: t.x, y: t.y, life: 0.3, radius: 22, color: ann ? '#c084fc' : '#fb923c' });
+    if (h === getHumanPlayer()) updateSkillUI();
+}
+function moCastS1(h) {   // 魔閻速射：換彈 2 秒（可移動、不能普攻與技能），之後進入速射狀態
+    let cds = moCds(h);
+    if (cds[1] > 0 || (h.moReload || 0) > 0) return;
+    let ult = !!h.moUlt;
+    cds[1] = ult ? 1 : moFullCd(h, 1);   // 大招期間冷卻變 1 秒
+    h.moReload = ult ? 0.2 : 2;          // 大招期間換彈時間 0.2 秒
+    h.moReloadMode = h.moAmmo;
+    damageTexts.push({ x: h.x, y: h.y - 60, value: '換彈', color: '#e2e8f0', life: 0.7 });
+}
+function moCastS2(h, dx, dy, pAtk) {   // 魔能過載
+    let cds = moCds(h);
+    if (cds[2] > 0 || (h.moReload || 0) > 0) return;
+    if (!dx && !dy) { dx = Math.cos(h.rotation || 0); dy = Math.sin(h.rotation || 0); }
+    cds[2] = moFullCd(h, 2);
+    let lv = moLv(h, 2), ann = h.moAmmo === 'ann', type = ann ? 'magical' : 'physical';
+    let base = ann ? (400 + (lv - 1) * 60 + pAtk) : (450 + (lv - 1) * 55 + pAtk);
+    let hurt = (e) => {
+        moHit(h, e, calcRandomDmg(base), type, { skill: true });
+        if (!(e instanceof Hero)) return;
+        if (!ann) { e.moS2ArmT = gameTimeSeconds + 3; damageTexts.push({ x: e.x, y: e.y - 62, value: '物防 -15%', color: '#fdba74', life: 0.8 }); }
+        else {
+            e.moVulnT = gameTimeSeconds + 3; e.moVulnBy = h;
+            damageTexts.push({ x: e.x, y: e.y - 62, value: '易傷 +10%', color: '#e9d5ff', life: 0.8 });
+            if (e.maxHp > h.hp) moHit(h, e, e.maxHp * 0.05, 'magical', { dx: 12, dy: 12 });
+        }
+    };
+    zxFire(h, { dx: dx, dy: dy, speed: 22, range: 240, width: 40, color: ann ? 'rgba(192,132,252,0.95)' : 'rgba(251,146,60,0.95)',
+        onHit: (a, e) => { hurt(e); return e instanceof Hero; },   // 路徑敵人都受傷；命中第一名英雄就爆炸
+        onEnd: (a) => {
+            skillEffects.push({ x: a.x, y: a.y, life: 0.3, size: 60, color: ann ? 'rgba(168,85,247,0.45)' : 'rgba(249,115,22,0.45)', team: h.team });
+            zxEnemyList(h.team, a.x, a.y, 60).forEach(e => { if (!a.hit.has(e)) hurt(e); });   // 爆炸半徑 60
+        } });
+}
+function moEndUlt(h) { h.moUlt = null; moCds(h)[3] = moFullCd(h, 3); }
+function moCastS3(h, dx, dy, pAtk) {   // 魔神裁決（可再次施放：終結射擊）
+    let cds = moCds(h);
+    if (!h.moUlt) {
+        if (cds[3] > 0) return;
+        h.moUlt = { t: 8, as: 0 };
+        h.moEnh = true;                      // 施放時立即獲得一次強化普攻
+        cds[1] = Math.min(cds[1] || 0, 1);   // 一技冷卻變為 1 秒
+        damageTexts.push({ x: h.x, y: h.y - 70, value: '魔神裁決', color: '#f0abfc', life: 1.0 });
+        skillEffects.push({ x: h.x, y: h.y, life: 0.5, size: 90, color: 'rgba(224,64,251,0.35)', team: h.team });
+        return;
+    }
+    if (!dx && !dy) { dx = Math.cos(h.rotation || 0); dy = Math.sin(h.rotation || 0); }
+    let lv = moLv(h, 3), ann = h.moAmmo === 'ann', type = ann ? 'magical' : 'physical';
+    let base = 700 + (lv - 1) * 100 + pAtk * 1.5;
+    zxFire(h, { dx: dx, dy: dy, speed: 26, range: 240, width: 50, color: 'rgba(240,171,252,0.98)',
+        onHit: (a, e) => {
+            let low = e.hp < e.maxHp * 0.3, lost = Math.max(0, e.maxHp - e.hp);
+            moHit(h, e, calcRandomDmg(base), type, { skill: true });
+            if (low) moHit(h, e, lost * 0.08, type, { dx: 12, dy: 14 });   // 低於 30%：額外已損失生命 8%
+            return false;
+        } });
+    damageTexts.push({ x: h.x, y: h.y - 70, value: '終結射擊', color: '#f0abfc', life: 1.0 });
+    moEndUlt(h);   // 終結射擊後大招立即結束
+}
+function moTick(h) {
+    const dt = 1 / 60;
+    if (!h.alive) {
+        if (h.moUlt) moEndUlt(h);
+        h.moReload = 0; h.moRapid = null; h.moEnh = false;
+        return;
+    }
+    if ((h.moSwitchCd || 0) > 0) h.moSwitchCd = Math.max(0, h.moSwitchCd - dt);
+    if ((h.moSpeedT || 0) > 0) h.moSpeedT = Math.max(0, h.moSpeedT - dt);
+    if ((h.moReload || 0) > 0) {
+        h.moReload -= dt;
+        if (h.moReload <= 0) {
+            h.moReload = 0;
+            h.moRapid = { t: MO_RAPID_T, mode: h.moReloadMode || h.moAmmo };
+            damageTexts.push({ x: h.x, y: h.y - 60, value: '速射', color: '#86efac', life: 0.7 });
+        }
+    }
+    if (h.moRapid) { h.moRapid.t -= dt; if (h.moRapid.t <= 0) h.moRapid = null; }
+    if (h.moUlt) { h.moUlt.t -= dt; if (h.moUlt.t <= 0) moEndUlt(h); }
+}
+function moWorldTick() {
+    entities.forEach(e => { if (e instanceof Hero && e.heroKey === 'moyan') moTick(e); });
+}
+function moAiTick(h) {   // AI：依目標挑彈藥（目標最大生命高於自己當前生命 → 湮滅彈）
+    if (!h.moAmmo) h.moAmmo = 'break';
+    if ((h.moAiT || 0) > 0) { h.moAiT -= 1 / 60; return; }
+    let foe = null, bd = 420;
+    entities.forEach(e => { if (e instanceof Hero && e.alive && e.team !== h.team && !e.isUntargetable) { let d = Math.hypot(e.x - h.x, e.y - h.y); if (d < bd) { bd = d; foe = e; } } });
+    if (!foe) return;
+    let want = foe.maxHp > h.hp ? 'ann' : 'break';
+    if (want !== h.moAmmo && (h.moSwitchCd || 0) <= 0) { moSwitchAmmo(h); h.moAiT = 3 + Math.random() * 2; }
+}
+
 // ===== 凱格路士 =====
 function kgAddAquarium(h, n) {
     h.kgAquarium = (h.kgAquarium || 0) + n;
@@ -6849,6 +7062,7 @@ function performAttackAs(player, mode = 'normal') {
     if (player.atkCooldown > 0) return;
     if (player.sjFlight) return;   // 起飛期間不可普攻
     if (player.isDashing) return;   // 技能與普攻是一個一個放的：位移（衝刺）期間不能再放普攻／強化普攻
+    if (player.heroKey === 'moyan' && (player.moReload || 0) > 0) return;   // 魔閻換彈中不能普攻
 
     let attackRange = getAttackRangeOf(player);
 
@@ -6979,6 +7193,11 @@ function performAttackAs(player, mode = 'normal') {
             applyEquipmentBasicAttackBonus(player, nearestTarget, pAtkVal);
             attackEffects.push({ x: nearestTarget.x, y: nearestTarget.y, life: 0.3, radius: 22, color: '#c084fc' });
             if (player === getHumanPlayer()) updateSkillUI();
+            return;
+        }
+
+        if (player.heroKey === 'moyan') {
+            moBasicAttack(player, nearestTarget, rawFinalAtk, pAtkVal);
             return;
         }
 
@@ -7524,8 +7743,8 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
         let enh = false;
         if (skillId <= 2 && (player.dyMountain || 0) >= 100) {   // 山勢 100：強化並消耗全部
             enh = true; player.dyMountain = 0;
-            player.dyStacks = (player.dyStacks || 0) + 1;   // 每用完一次強化技能：+10 雙防、+200 生命（無上限）
-            player.maxHp += 200; player.hp += 200;
+            player.dyStacks = (player.dyStacks || 0) + 1;   // 每用完一次強化技能：+100 最大生命（無上限，沒有雙防）
+            player.maxHp += 100; player.hp += 100;
         }
         if (skillId === 1) {   // 裂山斬：防禦架勢 0.8 秒
             skillCooldowns[1] = Math.max(3, 8 - (sLv - 1) * 0.5) * cdrMult;
@@ -7940,6 +8159,15 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
         if (skillId === 1) lgCastS1(player, dirX, dirY, lgM);
         else if (skillId === 2) lgCastS2(player, dirX, dirY, pointedTarget, lgM);
         else lgCastS3(player);
+        updateSkillUI();
+        return;
+    }
+
+    if (heroKey === 'moyan') {
+        if ((player.moReload || 0) > 0) return;   // 換彈中：可以移動，但不能使用技能
+        if (skillId === 1) moCastS1(player);
+        else if (skillId === 2) moCastS2(player, dirX, dirY, pAtkBonus);
+        else moCastS3(player, dirX, dirY, pAtkBonus);
         updateSkillUI();
         return;
     }
@@ -9385,6 +9613,14 @@ function updateStatusBuffBar() {
         if (player.zx2) items.push({ name: '二技能·第二階段', icon: '二技', timer: Math.max(0, player.zx2.t), border: '#0ea5e9', color: '#7dd3fc' });
         if (player.zxUlt) items.push({ name: `萬星歸弦·第${player.zxUlt.stage}階段`, icon: '大招', timer: Math.max(0, player.zxUlt.stT || 0), border: '#a78bfa', color: '#ddd6fe' });
     }
+    if (player.heroKey === 'moyan') {
+        let ann = player.moAmmo === 'ann';
+        items.push({ name: ann ? '湮滅彈' : '破甲彈', icon: ann ? '湮滅' : '破甲', timer: 0, border: ann ? '#a855f7' : '#f97316', color: ann ? '#e9d5ff' : '#fed7aa' });
+        if (player.moEnh) items.push({ name: '強化普攻', icon: '強普', timer: 0, border: '#f59e0b', color: '#fbbf24' });
+        if ((player.moReload || 0) > 0) items.push({ name: '換彈中（不能普攻／技能）', icon: '換彈', timer: player.moReload, border: '#94a3b8', color: '#e2e8f0' });
+        if (player.moRapid) items.push({ name: player.moRapid.mode === 'ann' ? '速射（湮滅彈）' : '速射（破甲彈）', icon: '速射', timer: player.moRapid.t, border: '#22c55e', color: '#86efac' });
+        if (player.moUlt) items.push({ name: `魔神裁決${player.moUlt.as ? ` · 攻速 +${player.moUlt.as * 5}%` : ''}`, icon: '大招', timer: player.moUlt.t, border: '#e040fb', color: '#f0abfc' });
+    }
     if (player.heroKey === 'liexing') {
         if (player.lxZone) items.push({ name: '星域牽引', icon: '星域', timer: Math.max(0, player.lxZone.left), border: '#a78bfa', color: '#e9d5ff' });
         if (player.lxBigBeast && player.lxBigBeast.alive) items.push({ name: `終焉星獸（${Math.floor(player.lxBigBeast.hp)} HP）`, icon: '巨獸', timer: 0, border: '#7c3aed', color: '#ddd6fe' });
@@ -9488,6 +9724,19 @@ function updateSkillUI() {
     if (challengerCooldown > 0) { cdChal.classList.remove('hidden'); cdChal.innerText = Math.ceil(challengerCooldown); }
     else { cdChal.classList.add('hidden'); }
 
+    { const ab = document.getElementById('btn-ammo');   // 魔閻：彈藥切換鈕
+      if (ab) {
+        const isMo = player.heroKey === 'moyan';
+        ab.classList.toggle('hidden', !isMo);
+        if (isMo) {
+            const ann = player.moAmmo === 'ann';
+            document.getElementById('ammo-name').innerText = ann ? '湮滅' : '破甲';
+            document.getElementById('ammo-cd').innerText = (player.moSwitchCd || 0) > 0 ? Math.ceil(player.moSwitchCd) : (player.moEnh ? '強普' : '切換');
+            ab.style.borderColor = ann ? '#a855f7' : '#f97316';
+            ab.style.boxShadow = ann ? '0 0 12px rgba(168,85,247,0.6)' : '0 0 12px rgba(249,115,22,0.6)';
+            ab.style.background = ann ? 'radial-gradient(circle, #7e22ce 0%, #1e1b4b 100%)' : 'radial-gradient(circle, #c2410c 0%, #1c1917 100%)';
+        }
+      } }
     if (player.heroKey === 'liexing') {
         [1, 2].forEach(id => {
             let chEl = document.getElementById(`charge-${id}`), swEl = document.getElementById(`sweep-${id}`);
@@ -9763,8 +10012,9 @@ function gameLoopCore() {
     if (minionSpawnTimer >= minionWaveInterval) {
         minionSpawnTimer = 0;
         minionWaveInterval = 900;
-        const waveHp = 2000 + minionWaveCount * 200 + Math.floor(gameTimeSeconds / 60) * 100;   // 兵線血量：2000 +（每波 +200）+（分鐘數 ×100）
-        const spawnMinion = (x, y, team, type) => { let m = new Minion(x, y, team, type); m.maxHp = m.hp = waveHp; entities.push(m); };
+        const waveHp = Math.min(30000, 2000 + minionWaveCount * 50 + Math.floor(gameTimeSeconds / 60) * 100);   // 兵線血量：2000 +（每波 +50）+（分鐘數 ×100）
+        const waveAtk = 30 + minionWaveCount * 5;   // 兵線攻擊力：30 +（波數 ×5）
+        const spawnMinion = (x, y, team, type) => { let m = new Minion(x, y, team, type); m.maxHp = m.hp = waveHp; m.atk = waveAtk; entities.push(m); };
         for (let i = 0; i < 2; i++) {
             spawnMinion(450 + i * 25, MAP_SIZE - 450 - i * 25, 'blue', 'melee');
             spawnMinion(MAP_SIZE - 450 - i * 25, 450 + i * 25, 'red', 'melee');
@@ -9981,6 +10231,7 @@ function gameLoopCore() {
     challengerWorldTick();
     dyWorldTick();
     zxWorldTick();
+    moWorldTick();
     lgWorldTick();
     xlWorldTick();
     yhWorldTick();
@@ -10481,7 +10732,7 @@ function gameLoopCore() {
                 }
             }
 
-            if (e.maxHp > 1000) {
+            if (e.maxHp > 1000 && e.maxHp <= 30000) {   // 最大生命高於 30000 就不畫格線（太密看不到）
                 ctx.strokeStyle = '#070d14'; ctx.lineWidth = 1;
                 ctx.beginPath();
                 for (let hv = 1000; hv < e.maxHp; hv += 1000) {
