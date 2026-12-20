@@ -364,6 +364,10 @@
         .test-pick .ai-diff-box, .test-pick .team-slot, .test-pick .challenger-slot { display: none !important; }
         .pick-hero-thumb.taken { opacity: 0.3; pointer-events: none; }
         body.test-mode #joystick, body.test-mode .controls-right, body.test-mode #status-buff-bar { display: none !important; }
+        #joy-zone { position: absolute; top: 0; left: 0; width: 50%; height: 100%; z-index: 8; pointer-events: none; touch-action: none !important; }
+        #peek-layer { position: absolute; top: 0; right: 0; width: 50%; height: 55%; z-index: 8; pointer-events: none; touch-action: none !important; }
+        body.play-mode #joy-zone, body.play-mode #peek-layer { pointer-events: auto; }
+        body.free-cam #joy-zone, body.free-cam #peek-layer { pointer-events: none; }
         #test-drag-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 8; pointer-events: none; touch-action: none !important; }
         body.test-mode #test-drag-layer, body.free-cam #test-drag-layer { pointer-events: auto; cursor: grab; }
         .result-title-win { font-size: 2.6rem; font-weight: 900; color: #ffd700; letter-spacing: 2px; }
@@ -2519,13 +2523,48 @@ function testPickConfirm() {
     layer.addEventListener('pointerdown', e => { if (!(testMode || (isRunning && player && !player.alive))) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { layer.setPointerCapture(e.pointerId); } catch (err) {} });
     layer.addEventListener('pointermove', e => {
         if (!drag || e.pointerId !== drag.id) return;
-        const r = layer.getBoundingClientRect(), sx = canvas.width / r.width, sy = canvas.height / r.height, z = viewZoom || 1;
-        testCam.x -= (e.clientX - drag.x) * sx / z; testCam.y -= (e.clientY - drag.y) * sy / z;
-        testCam.x = Math.max(0, Math.min(MAP_SIZE, testCam.x)); testCam.y = Math.max(0, Math.min(MAP_SIZE, testCam.y));
+        panTestCam(e.clientX - drag.x, e.clientY - drag.y, layer.getBoundingClientRect());
         drag.x = e.clientX; drag.y = e.clientY;
     });
     const end = e => { if (drag && e.pointerId === drag.id) drag = null; };
     layer.addEventListener('pointerup', end); layer.addEventListener('pointercancel', end);
+})();
+function panTestCam(dxPx, dyPx, rect) {
+    const sx = canvas.width / rect.width, sy = canvas.height / rect.height, z = viewZoom || 1;
+    testCam.x -= dxPx * sx / z; testCam.y -= dyPx * sy / z;
+    testCam.x = Math.max(0, Math.min(MAP_SIZE, testCam.x)); testCam.y = Math.max(0, Math.min(MAP_SIZE, testCam.y));
+}
+let peekActive = false, freeCamPrev = false;
+(function bindPeekAndJoyZone() {
+    const hud = document.getElementById('hud-layer');
+    // 右上角：按住滑動可以看地圖（放開就回到跟著自己）
+    const peek = document.createElement('div'); peek.id = 'peek-layer'; hud.parentNode.insertBefore(peek, hud);
+    let pd = null;
+    peek.addEventListener('pointerdown', e => {
+        if (!isRunning || testMode || !player || !player.alive) return;
+        pd = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        peekActive = true; testCam.x = player.x; testCam.y = player.y;
+        try { peek.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    peek.addEventListener('pointermove', e => {
+        if (!pd || e.pointerId !== pd.id) return;
+        panTestCam(e.clientX - pd.x, e.clientY - pd.y, peek.parentNode.getBoundingClientRect());
+        pd.x = e.clientX; pd.y = e.clientY;
+    });
+    const pend = e => { if (pd && e.pointerId === pd.id) { pd = null; peekActive = false; } };
+    peek.addEventListener('pointerup', pend); peek.addEventListener('pointercancel', pend);
+    // 左半邊任何地方按下去：搖桿就出現在手指的位置（浮動搖桿）
+    const zone = document.createElement('div'); zone.id = 'joy-zone'; hud.parentNode.insertBefore(zone, hud);
+    zone.addEventListener('pointerdown', e => {
+        if (joystickTouchId !== null || !isRunning || testMode) return;
+        const par = joystick.offsetParent || joystick.parentNode, pr = par.getBoundingClientRect();
+        const jw = joystick.offsetWidth, jh = joystick.offsetHeight;
+        let cx = Math.max(jw / 2 + 6, Math.min(pr.width - jw / 2 - 6, e.clientX - pr.left));
+        let cy = Math.max(jh / 2 + 6, Math.min(pr.height - jh / 2 - 6, e.clientY - pr.top));
+        joystick.style.left = (cx - jw / 2) + 'px'; joystick.style.top = (cy - jh / 2) + 'px';
+        joystick.style.bottom = 'auto'; joystick.style.right = 'auto';
+        joyStart(e);
+    });
 })();
 
 function startCoreExplosion(b, winnerTeam, text) {
@@ -2799,7 +2838,7 @@ function backToLobby() {
     isRunning = false;
     activeSkillDrag = null;
     testMode = false; testPick = null; camOverride = null; deadCamInit = false;
-    document.body.classList.remove('test-mode'); document.body.classList.remove('free-cam');
+    document.body.classList.remove('test-mode'); document.body.classList.remove('free-cam'); document.body.classList.remove('play-mode'); peekActive = false; freeCamPrev = false;
 }
 
 let settingsOpen = false;
@@ -2956,7 +2995,7 @@ function confirmStartGame() {
         }
     }
     minionSpawnTimer = 0; minionWaveInterval = 300; minionWaveCount = 0;
-    document.body.classList.toggle('test-mode', testMode); deadCamInit = false;
+    document.body.classList.toggle('test-mode', testMode); document.body.classList.toggle('play-mode', !testMode); deadCamInit = false; peekActive = false; freeCamPrev = false;
     if (testMode) { testCam.x = MAP_SIZE / 2; testCam.y = MAP_SIZE / 2; camOverride = testCam; }
 
     updateTopScopeUI();
@@ -2998,7 +3037,7 @@ function upgradeSkill(skillId) {
 }
 
 let joystickPendingCast = false, joystickLastXY = null;   // 施放中按下搖桿：先記著，施放結束後自動接上
-joystick.addEventListener('pointerdown', e => {
+function joyStart(e) {
     joystickTouchId = e.pointerId;
     try { joystick.setPointerCapture(e.pointerId); } catch(err) {}
     const rect = joystick.getBoundingClientRect();
@@ -3008,7 +3047,9 @@ joystick.addEventListener('pointerdown', e => {
     if (player && player.isCastingAction) { joystickPendingCast = true; return; }   // 以前這裡直接吃掉觸控，施放完手指還按著卻不會動（要重新碰搖桿）
     joystickPendingCast = false;
     updateJoystick(e.clientX, e.clientY);
-});
+}
+joystick.addEventListener('pointerdown', joyStart);
+function joyRestore() { joystick.style.left = joystick.style.top = joystick.style.bottom = joystick.style.right = ''; }   // 搖桿回到預設位置
 joystick.addEventListener('pointermove', e => {
     if (e.pointerId !== joystickTouchId) return;
     joystickLastXY = { x: e.clientX, y: e.clientY };
@@ -3020,6 +3061,7 @@ function releaseAllInputs() {
     joystickTouchId = null;
     joystickDir = { x: 0, y: 0 };
     if (knob) knob.style.transform = 'translate(0px, 0px)';
+    joyRestore();
     isAttackingPressed = false; attackPointerId = null; attackMode = 'normal';
     activeSkillDrag = null;
 }
@@ -3028,6 +3070,7 @@ function resetJoystick(e) {
         joystickTouchId = null; joystickPendingCast = false;
         joystickDir = { x: 0, y: 0 };
         knob.style.transform = `translate(0px, 0px)`;
+        joyRestore();
     }
 }
 joystick.addEventListener('pointerup', resetJoystick);
@@ -10156,7 +10199,7 @@ function gameLoopCore() {
     if (!isRunning) { gtQueue.length = 0; return; }
     if (settingsOpen) { gameLoopNext(); return; }
     gtFlush();
-    if (joystickTouchId !== null && !(joystickTouchId in multiTouchDown)) { joystickTouchId = null; joystickPendingCast = false; joystickDir = { x: 0, y: 0 }; if (knob) knob.style.transform = 'translate(0px, 0px)'; }
+    if (joystickTouchId !== null && !(joystickTouchId in multiTouchDown)) { joystickTouchId = null; joystickPendingCast = false; joystickDir = { x: 0, y: 0 }; if (knob) knob.style.transform = 'translate(0px, 0px)'; joyRestore(); }
     if (joystickPendingCast && joystickTouchId !== null && joystickLastXY && player && !player.isCastingAction) { joystickPendingCast = false; updateJoystick(joystickLastXY.x, joystickLastXY.y); }
     if (coreExplosion) {
         coreExplosion.t += 1 / 60;
@@ -10419,17 +10462,20 @@ function gameLoopCore() {
     sjWorldTick();
     if (player && player.heroKey === 'su' && (++suUiFrame % 6 === 0)) updateSkillUI();
 
-    {   // 自由視角：測試模式一直開著；一般模式只有「自己死亡」期間開啟（拖曳畫面或點小地圖都會移動 testCam），復活後鏡頭回到跟著自己
+    {   // 自由視角：測試模式一直開著；一般模式「自己死亡」或「右上角按住滑動」時開啟，結束後鏡頭回到跟著自己
         const deadFree = !testMode && player && !player.alive;
+        const peek = !testMode && !deadFree && peekActive;
+        const freeOn = testMode || !!deadFree || peek;
         document.body.classList.toggle('free-cam', testMode || !!deadFree);
-        if ((testMode || deadFree) && !coreExplosion) {
+        if (freeOn && !coreExplosion) {
             if (deadFree && !deadCamInit) { deadCamInit = true; testCam.x = player.x; testCam.y = player.y; }
             if (camOverride && camOverride !== testCam) { testCam.x = camOverride.x; testCam.y = camOverride.y; }
             camOverride = testCam;
-        } else if (deadCamInit && !testMode) {
+        } else if (freeCamPrev && !testMode) {
             deadCamInit = false;
             if (camOverride === testCam) camOverride = null;
         }
+        freeCamPrev = freeOn;
     }
 
     if (camOverride) {
