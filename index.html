@@ -364,6 +364,9 @@
         .test-pick .ai-diff-box, .test-pick .team-slot, .test-pick .challenger-slot { display: none !important; }
         .pick-hero-thumb.taken { opacity: 0.3; pointer-events: none; }
         body.test-mode #joystick, body.test-mode .controls-right, body.test-mode #status-buff-bar { display: none !important; }
+        #drag-ring-layer { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 90; pointer-events: none; }
+        .drag-ring { position: absolute; border: 2px solid rgba(0,200,255,0.85); border-radius: 50%; background: radial-gradient(circle, rgba(0,170,255,0.10) 0%, rgba(0,170,255,0.24) 100%); box-shadow: 0 0 14px rgba(0,200,255,0.5); }
+        .drag-ring-knob { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; background: rgba(0,200,255,0.55); border: 2px solid #fff; }
         #joy-zone { position: absolute; top: 0; left: 0; width: 50%; height: 100%; z-index: 8; pointer-events: none; touch-action: none !important; }
         #peek-layer { position: absolute; top: 0; right: 0; width: 50%; height: 55%; z-index: 8; pointer-events: none; touch-action: none !important; }
         body.play-mode #joy-zone, body.play-mode #peek-layer { pointer-events: auto; }
@@ -1051,7 +1054,24 @@ document.addEventListener('touchmove', e => {
 bindClick('rs-tab-stat', () => { resultTab = 'stat'; document.getElementById('rs-tab-stat').classList.add('active'); document.getElementById('rs-tab-detail').classList.remove('active'); renderResultBody(); });
 bindClick('rs-tab-detail', () => { resultTab = 'detail'; document.getElementById('rs-tab-detail').classList.add('active'); document.getElementById('rs-tab-stat').classList.remove('active'); renderResultBody(); });
     bindClick('btn-back-lobby', () => { if (pendingRankResult) { document.getElementById('result-screen').classList.add('hidden'); openRankScreen('result'); } else backToLobby(); });
-    bindClick('btn-challenger-spell', () => castChallengerSpell());
+    (function () {   // 挑戰者技能：點一下＝原本行為；按住往某個方向拖再放開＝朝該方向施放（順移用得到方向）
+        const el = document.getElementById('btn-challenger-spell');
+        if (!el || el._aimBound) return;
+        el._aimBound = true;
+        let down = null;
+        el.addEventListener('pointerdown', e => { down = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { el.setPointerCapture(e.pointerId); } catch (err) {} });   // 捕捉指標：手指拖出按鈕外放開也收得到
+        el.addEventListener('pointerup', e => {
+            if (!down || down.id !== e.pointerId) return;
+            const dx = e.clientX - down.x, dy = e.clientY - down.y; down = null;
+            const now = performance.now();
+            if (el._lastFire && now - el._lastFire < 450) return;
+            el._lastFire = now;
+            const len = Math.hypot(dx, dy);
+            castChallengerSpell(len > 14 ? { x: dx / len, y: dy / len } : null);
+        });
+        el.addEventListener('pointercancel', () => { down = null; });
+        el.addEventListener('click', e => e.stopPropagation());
+    })();
 bindClick('challenger-slot', () => openChallengerModal());
 bindClick('btn-chal-close', () => document.getElementById('challenger-modal').classList.add('hidden'));
     bindClick('btn-heal-spell', () => castHealSpell());
@@ -2386,7 +2406,7 @@ function challengerWorldTick() {
         }
     });
 }
-function castChallengerSpell() {
+function castChallengerSpell(aimDir) {
     if (challengerCooldown > 0 || !player || !player.alive) return;
     const c = getChal();
     if (c.id !== 'cleanse' && (player.isStunned || (player.isCastingAction && !(player.heroKey === 'bull' && player.bullUltActive)))) return;   // 清醒：被控制時也能使用
@@ -2396,6 +2416,7 @@ function castChallengerSpell() {
         challengerBuffTimer = 1.0;
         let dX = joystickDir.x !== 0 ? joystickDir.x : 1;
         let dY = joystickDir.y !== 0 ? joystickDir.y : 0;
+        if (aimDir) { dX = aimDir.x; dY = aimDir.y; }   // 拖曳按鈕指定的方向
         let l = Math.hypot(dX, dY) || 1; dX /= l; dY /= l;
         for (let i = 0; i < 3; i++) {
             afterimages.push({ x: player.x + dX * (i * 50), y: player.y + dY * (i * 50), radius: player.radius, team: player.team, life: 0.35 });
@@ -2548,7 +2569,7 @@ let peekActive = false, freeCamPrev = false;
     });
     peek.addEventListener('pointermove', e => {
         if (!pd || e.pointerId !== pd.id) return;
-        panTestCam(e.clientX - pd.x, e.clientY - pd.y, peek.parentNode.getBoundingClientRect());
+        panTestCam(-(e.clientX - pd.x), -(e.clientY - pd.y), peek.parentNode.getBoundingClientRect());   // 手指往哪個方向滑，視野就往哪個方向
         pd.x = e.clientX; pd.y = e.clientY;
     });
     const pend = e => { if (pd && e.pointerId === pd.id) { pd = null; peekActive = false; } };
@@ -3336,6 +3357,35 @@ document.querySelectorAll('.skill-btn').forEach(btn => {
     btn.addEventListener('pointerup', releaseSkill);
     btn.addEventListener('pointercancel', releaseSkill);
 });
+
+// ===== 按鈕滑動指示環：按住技能／普攻／道具／召喚師技能時，按鈕外圍出現圓環，裡面的圓點跟著手指滑動 =====
+(function bindButtonDragRings() {
+    const layer = document.createElement('div'); layer.id = 'drag-ring-layer'; document.body.appendChild(layer);
+    const rings = {};
+    function move(e) {
+        const r = rings[e.pointerId]; if (!r) return;
+        const dx = e.clientX - r.cx, dy = e.clientY - r.cy, len = Math.hypot(dx, dy), k = len > r.max ? r.max / len : 1;
+        r.knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+    }
+    function end(e) { const r = rings[e.pointerId]; if (r) { r.el.remove(); delete rings[e.pointerId]; } }
+    function begin(btn, e, size) {
+        end(e);
+        const b = btn.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+        const el = document.createElement('div'); el.className = 'drag-ring';
+        el.style.cssText = `left:${cx}px; top:${cy}px; width:${size}px; height:${size}px; margin:${-size / 2}px 0 0 ${-size / 2}px;`;
+        const knob = document.createElement('div'); knob.className = 'drag-ring-knob'; el.appendChild(knob); layer.appendChild(el);
+        rings[e.pointerId] = { el, knob, cx, cy, max: size / 2 - 18 };
+        move(e);
+    }
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', end, true);
+    window.addEventListener('pointercancel', end, true);
+    const attach = (btn, size, cond) => { if (btn) btn.addEventListener('pointerdown', e => { if (isRunning && !testMode && (!cond || cond(e))) begin(btn, e, size); }); };
+    document.querySelectorAll('.skill-btn').forEach(b => attach(b, 150, e => activeSkillDrag && activeSkillDrag.pointerId === e.pointerId));   // 技能鍵（技能真的被按下才顯示）
+    attach(document.getElementById('btn-attack'), 160, e => attackPointerId === e.pointerId);
+    ['btn-active-item', 'btn-active-item-2'].forEach(id => { const b = document.getElementById(id); attach(b, 130, () => !b.classList.contains('hidden')); });
+    ['btn-heal-spell', 'btn-challenger-spell'].forEach(id => attach(document.getElementById(id), 120, null));
+})();
 
 function clampPosition(x, y, radius = 26) {
     const eb = roomEdge('blue'), er = roomEdge('red');
