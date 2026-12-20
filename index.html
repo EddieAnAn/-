@@ -372,6 +372,7 @@
         .test-pick-info { display: none; color: #e2e8f0; font-size: 0.9rem; line-height: 1.7; background: rgba(15,23,42,0.7); border: 1px solid #22c55e; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
         .test-pick .test-pick-info { display: block; }
         .test-pick .ai-diff-box, .test-pick .team-slot, .test-pick .challenger-slot { display: none !important; }
+        .test-pick .ai-diff-box.ai-lv-box { display: block !important; }
         .pick-hero-thumb.taken { opacity: 0.3; pointer-events: none; }
         body.test-mode #joystick, body.test-mode .controls-right, body.test-mode #status-buff-bar { display: none !important; }
         #drag-ring-layer { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 90; pointer-events: none; }
@@ -716,17 +717,12 @@
                     </div>
                 </div>
                 <div class="team-slot"><span>我方 (你)</span><span style="color:#00d2ff;">準備就緒</span></div>
-                <div class="team-slot"><span id="ai-opponent-slot">電競AI對手</span><span style="color:#ff4444;" id="ai-mult-label">中 (*1.0)</span></div>
+                <div class="team-slot"><span id="ai-opponent-slot">電競AI對手</span><span style="color:#ff4444;" id="ai-mult-label">Lv3</span></div>
                 
-                <div class="ai-diff-box">
-                    <div class="ai-diff-title">⚙️ AI 屬性倍率 (血量/傷害)</div>
-                    <div class="ai-diff-grid" id="ai-diff-grid">
-                        <div class="ai-diff-btn" data-mult="0.8" data-name="弱">弱 *0.8</div>
-                        <div class="ai-diff-btn active" data-mult="1.0" data-name="中">中 *1.0</div>
-                        <div class="ai-diff-btn" data-mult="1.2" data-name="強">強 *1.2</div>
-                        <div class="ai-diff-btn" data-mult="1.5" data-name="怪物">怪物 *1.5</div>
-                        <div class="ai-diff-btn" data-mult="2.0" data-name="自虐">自虐 *2.0</div>
-                    </div>
+                <div class="ai-diff-box ai-lv-box">
+                    <div class="ai-diff-title">🤖 AI 等級（Lv1～Lv12）</div>
+                    <div class="ai-diff-grid" id="ai-level-grid" style="grid-template-columns: repeat(4, 1fr);"></div>
+                    <div id="ai-level-hint" style="font-size:0.72rem; color:#94a3b8; margin-top:6px; text-align:center; line-height:1.4;"></div>
                 </div>
 
                 <button class="pick-confirm-btn" id="btn-confirm-hero">確 定 參 戰</button>
@@ -745,6 +741,15 @@
             <div class="settings-box">
                 <div class="settings-title">設定</div>
                 <div class="settings-body">遊戲已暫停。<br>按「繼續遊戲」回到戰鬥。</div>
+                <div style="margin: 4px 0 10px;">
+                    <div style="font-size:0.85rem; color:#f3c654; font-weight:bold; margin-bottom:6px;">普攻優先攻擊的目標</div>
+                    <div style="font-size:0.72rem; color:#94a3b8; margin-bottom:6px;">順序固定：敵方英雄 ＞ 小兵 ＞ 防禦塔；同類目標之中依下面選的條件挑</div>
+                    <div class="ai-diff-grid" id="atk-pref-grid" style="grid-template-columns: repeat(3, 1fr);">
+                        <div class="ai-diff-btn" data-pref="abs">血量絕對值最低</div>
+                        <div class="ai-diff-btn" data-pref="pct">血量百分比最低</div>
+                        <div class="ai-diff-btn" data-pref="nearest">最近單位</div>
+                    </div>
+                </div>
                 <button class="settings-btn" id="btn-settings-shop" style="background:#1e3a5f; border-color:#00d2ff; color:#00d2ff;">🛒 商店 / 預購</button>
                 <button class="settings-btn close" id="btn-settings-close">繼續遊戲</button>
                 <button class="settings-btn quit" id="btn-quit-match">退出本場遊戲</button>
@@ -966,6 +971,8 @@ function updateRankedRecordUI() {
     el.innerText = `${info.name}${info.legend ? ' ★' + info.stars : ''}｜戰績 ${r.wins}勝${r.losses}敗`;
 }
 
+function getAtkPref() { return (currentUserData && currentUserData.atkTargetPref) || 'nearest'; }
+function refreshAtkPrefUI() { document.querySelectorAll('#atk-pref-grid .ai-diff-btn').forEach(b => b.classList.toggle('active', b.dataset.pref === getAtkPref())); }
 function saveUserData() { localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(currentUserData)); }
 
 function updateUserProfileUI() {
@@ -1042,6 +1049,8 @@ let aiDiffName = '中';
 window.addEventListener('DOMContentLoaded', () => { 
     initUserData(); 
     buildHeroSelectGrid();
+    document.querySelectorAll('#atk-pref-grid .ai-diff-btn').forEach(b => bindClickElement(b, () => { currentUserData.atkTargetPref = b.dataset.pref; saveUserData(); refreshAtkPrefUI(); }));
+    refreshAtkPrefUI();
     bindClick('btn-mode-select', () => document.getElementById('mode-modal').classList.remove('hidden'));
     bindClick('btn-mode-close', () => document.getElementById('mode-modal').classList.add('hidden'));
     document.querySelectorAll('.mode-pick-btn').forEach(btn => bindClickElement(btn, () => {
@@ -1177,16 +1186,6 @@ bindClick('btn-chal-close', () => document.getElementById('challenger-modal').cl
         });
     });
 
-    document.querySelectorAll('.ai-diff-btn:not(.mode-btn)').forEach(btn => {
-        bindClickElement(btn, () => {
-            document.querySelectorAll('.ai-diff-btn:not(.mode-btn)').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            aiMultiplier = parseFloat(btn.dataset.mult);
-            aiDiffName = btn.dataset.name;
-            const lbl = document.getElementById('ai-mult-label');
-            if (lbl) lbl.innerText = `${aiDiffName} (*${aiMultiplier.toFixed(1)})`;
-        });
-    });
 });
 
 function getEffectiveBuyPrice(hero, item) {
@@ -1427,7 +1426,7 @@ function freeSlotForAi(aiEntity, targetItem, plan) {
 
 function runAiShopping(aiEntity) {
     if (!aiEntity || !aiEntity.alive || aiEntity.isPlayer) return;
-    let plan = getAiBuildPlan(aiEntity.heroData.role);
+    let plan = aiBuildPlanFor(aiEntity);
     const fallback = ['king_of_swords', 'lich_crown', 'aegis_shield', 'nirvana_blade'];
     for (let guard = 0; guard < 8; guard++) {
         let targetId = plan.find(id => !aiEntity.inventory.includes(id));
@@ -2035,7 +2034,7 @@ const HERO_DB = {
     'sajia': {
         name: '颯枷', type: '法師 / 風暴', role: 'mage', baseHp: 7500, hpGrowth: 300,
         atk: 140, atkGrowth: 18, atkInterval: 0.5, atkRecovery: 0.3, range: 240,
-        skillConfig: { 1: { type: 'direction', range: 240, width: 30 }, 2: { type: 'direction', range: 240, width: 30 }, 3: { type: 'range', range: 240 } }
+        skillConfig: { 1: { type: 'direction', range: 240, width: 30 }, 2: { type: 'direction', range: 240, width: 30 }, 3: { type: 'range', range: 150 } }
     },
     'darxi': {
         name: '達爾西', type: '法師 / 法陣', role: 'mage', baseHp: 7500, hpGrowth: 300,
@@ -2291,7 +2290,7 @@ function bpStartBanPhase() {
         bpState.aiTimeouts.push(setTimeout(() => {
             if (!bpState || s.ban) return;
             let pool = bpAvailablePool();
-            if (pool.length) { s.ban = pool[Math.floor(Math.random() * pool.length)]; bpState.bannedSet.add(s.ban); bpRender(); bpCheckBanDone(); }
+            if (pool.length) { s.ban = bpAiBan(pool); bpState.bannedSet.add(s.ban); bpRender(); bpCheckBanDone(); }
         }, delay));
     });
     bpState.timerId = setInterval(() => {
@@ -2321,6 +2320,41 @@ function bpStartPickPhase() {
     bpState.pickOrder = order; bpState.pickIdx = 0;
     bpAdvancePick(true);
 }
+function heroPower(key) {   // 英雄強度：先看數值（滿血量＋輸出），累積對戰紀錄後再依勝率修正
+    const h = HERO_DB[key]; if (!h) return 0;
+    const lv = 10, hp = h.baseHp + h.hpGrowth * (lv - 1), atk = h.atk + h.atkGrowth * (lv - 1);
+    const dps = atk / Math.max(0.25, h.atkInterval) * (0.8 + 0.4 * Math.min(2, (h.range || 150) / 240));
+    let power = hp / 10000 + dps / 700;
+    const st = ((currentUserData && currentUserData.heroStats) || {})[key];
+    if (st && st.games >= 3) power *= 1 + (st.wins / st.games - 0.5) * Math.min(1, st.games / 10);
+    return power;
+}
+function bpSmartAi() { const r = rankInfo(rankPointsNow()); return r.legend || r.id >= 6; }   // 黃金以上：AI 不再盲 ban／盲 pick
+function bpTopByPower(pool, n) { return pool.slice().sort((a, b) => heroPower(b) - heroPower(a)).slice(0, n); }
+function bpAiBan(pool) {
+    if (!bpSmartAi()) return pool[Math.floor(Math.random() * pool.length)];
+    const top = bpTopByPower(pool, 4);   // 黃金以上：從最強的幾隻裡禁
+    return top[Math.floor(Math.random() * top.length)];
+}
+function bpAiChoose(seat, pool) {
+    if (!bpSmartAi()) return pool[Math.floor(Math.random() * pool.length)];   // 黃金以下：盲選   // AI 選角看陣容：敵方有坦克 → 選能切坦的射手；敵方沒有能切坦的射手 → 出坦克
+    const other = seat.side === 'human' ? 'ai' : 'human';
+    const keysOf = (side, except) => bpState.seats.filter(x => x.side === side && x !== except && x.pick).map(x => x.pick);
+    const enemy = keysOf(other, null), ally = keysOf(seat.side, seat);
+    const role = k => (HERO_DB[k] || {}).role;
+    const isBuster = k => role(k) === 'shooter';
+    const rnd = arr => arr[Math.floor(Math.random() * arr.length)];
+    let cand = [];
+    if (enemy.some(k => role(k) === 'tank') && !ally.some(isBuster)) {
+        const shooters = pool.filter(k => role(k) === 'shooter');
+        const best = shooters.filter(k => ['lindis', 'moyan', 'zhuxing'].includes(k));   // 有最大生命傷害／破甲的射手優先
+        cand = best.length ? best : shooters;
+    }
+    if (!cand.length && enemy.length && !enemy.some(isBuster) && !ally.some(k => role(k) === 'tank')) cand = pool.filter(k => role(k) === 'tank');
+    if (!cand.length) cand = bpTopByPower(pool, 3);   // 沒有陣容上的需求：選最強的幾隻之一
+    else { const top = bpTopByPower(cand, 2); cand = top; }   // 符合陣容需求的人選裡，挑強度最高的
+    return rnd(cand);
+}
 function bpAdvancePick(first) {
     bpTimerClear();
     bpState.selectedKey = null;
@@ -2333,7 +2367,7 @@ function bpAdvancePick(first) {
         bpState.aiTimeouts.push(setTimeout(() => {
             if (!bpState || bpState.pickOrder[bpState.pickIdx] !== curSeat || curSeat.pick) return;
             let pool = bpAvailablePool();
-            if (pool.length) curSeat.pick = pool[Math.floor(Math.random() * pool.length)];
+            if (pool.length) curSeat.pick = bpAiChoose(curSeat, pool);
             bpAdvancePick();
         }, 800 + Math.random() * 9200));
       } }
@@ -2344,7 +2378,7 @@ function bpAdvancePick(first) {
         if (bpState.timeLeft <= 0) {
             bpTimerClear();
             let seat = bpState.pickOrder[bpState.pickIdx];
-            if (!seat.pick) { let pool = bpAvailablePool(); if (pool.length) seat.pick = pool[Math.floor(Math.random() * pool.length)]; }
+            if (!seat.pick) { let pool = bpAvailablePool(); if (pool.length) seat.pick = seat.isHuman ? pool[Math.floor(Math.random() * pool.length)] : bpAiChoose(seat, pool); }
             bpAdvancePick();
         }
     }, 100);
@@ -2517,6 +2551,7 @@ function openHeroPick() {
     document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === gameMode));
     const slot = document.getElementById('ai-opponent-slot');
     if (slot) slot.innerText = gameMode === '3v3' ? '敵方 3 名隨機英雄' : '電競AI對手';
+    selectedAiLevel = suggestedAiLevel(); buildAiLevelGrid();
     buildHeroSelectGrid();
 }
 
@@ -2538,6 +2573,7 @@ function openTestPick(mode) {
     testPick = { mode: mode, blue: [], red: [] };
     const first = Object.keys(HERO_DB)[0];
     selectedHeroKey = first;
+    selectedAiLevel = suggestedAiLevel(); buildAiLevelGrid();
     document.getElementById('menu-screen').classList.add('hidden');
     document.getElementById('pick-screen').classList.add('test-pick');
     document.getElementById('pick-screen').classList.remove('hidden');
@@ -2821,6 +2857,14 @@ let resultTab = 'stat';
 function showResultScreen(winnerTeam, reasonText) {
     isRunning = false;
     const win = winnerTeam === 'blue';
+    if (!testMode) {   // 記錄每隻英雄的勝敗（BP 的 AI 用來修正英雄強度）
+        if (!currentUserData.heroStats) currentUserData.heroStats = {};
+        entities.filter(e => e instanceof Hero).forEach(h => {
+            const st = currentUserData.heroStats[h.heroKey] || (currentUserData.heroStats[h.heroKey] = { games: 0, wins: 0 });
+            st.games++; if (h.team === winnerTeam) st.wins++;
+        });
+        saveUserData();
+    }
     if (rankedMode) {   // 排位賽：記錄戰績（玩家永遠是藍方，所以 win 就代表玩家贏）
         if (!currentUserData.rankedRecord) currentUserData.rankedRecord = { wins: 0, losses: 0 };
         if (win) currentUserData.rankedRecord.wins++; else currentUserData.rankedRecord.losses++;
@@ -2919,7 +2963,7 @@ function showLoadingScreen(onDone) {
             const isMe = h === player;
             d.style.cssText = `display:flex; align-items:center; gap:10px; padding:6px 10px; border-radius:8px; background:rgba(255,255,255,0.06); border:1px solid ${isMe ? '#f3c654' : 'rgba(255,255,255,0.12)'};`;
             d.innerHTML = `<div style="width:38px; height:38px; border-radius:50%; background:${team === 'blue' ? '#0e5a7a' : '#7a1f1f'}; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:0.8rem;">${h.heroData.name.slice(0, 2)}</div>` +
-                `<div style="display:flex; flex-direction:column;"><span style="font-weight:bold;">${h.heroData.name}${isMe ? ' (你)' : ''}</span><span style="font-size:0.7rem; color:#aaa;">${h.heroData.type || ''}</span></div>`;
+                `<div style="display:flex; flex-direction:column;"><span style="font-weight:bold;">${h.heroData.name}${isMe ? ' (你)' : ''}</span><span style="font-size:0.7rem; color:#aaa;">${h.heroData.type || ''}</span><span style="font-size:0.72rem; color:#f3c654;">牌位：${rankLabelOf(h)}</span></div>`;
             box.appendChild(d);
         });
     };
@@ -2937,6 +2981,7 @@ function showLoadingScreen(onDone) {
 }
 
 function confirmStartGame() {
+    matchAiLevel = rankedMode ? rankToAiLevel(rankInfo(rankPointsNow())) : selectedAiLevel;   // 排位賽：AI 等級依你的段位；一般場／測試：你在選角畫面選的等級
     document.getElementById('pick-screen').classList.add('hidden');
     document.getElementById('hud-layer').classList.remove('hidden');
     document.getElementById('top-hud').classList.remove('hidden');
@@ -3009,9 +3054,9 @@ function confirmStartGame() {
         player = new Hero(sb0.x, sb0.y, 'blue', blueKeys[humanSlot], true, 1.0);
         let allyA = new Hero(sb1.x, sb1.y, 'blue', allyKeys[0], false, 1.0);
         let allyB = new Hero(sb2.x, sb2.y, 'blue', allyKeys[1], false, 1.0);
-        let foeA = new Hero(sr0.x, sr0.y, 'red', redKeys[0], false, rankedMode ? 1.0 : aiMultiplier);
-        let foeB = new Hero(sr1.x, sr1.y, 'red', redKeys[1], false, rankedMode ? 1.0 : aiMultiplier);
-        let foeC = new Hero(sr2.x, sr2.y, 'red', redKeys[2], false, rankedMode ? 1.0 : aiMultiplier);
+        let foeA = new Hero(sr0.x, sr0.y, 'red', redKeys[0], false, 1.0);
+        let foeB = new Hero(sr1.x, sr1.y, 'red', redKeys[1], false, 1.0);
+        let foeC = new Hero(sr2.x, sr2.y, 'red', redKeys[2], false, 1.0);
         aiHeroes = [allyA, allyB, foeA, foeB, foeC];
         aiHero = foeA;
         aiHeroes.forEach(h => runAiShopping(h));
@@ -3038,7 +3083,7 @@ function confirmStartGame() {
         } else {
         let sb = spawnPos('blue', 0), sr = spawnPos('red', 0);
         player = new Hero(sb.x, sb.y, 'blue', selectedHeroKey, true, 1.0);
-        aiHero = new Hero(sr.x, sr.y, 'red', randomAiKey, false, aiMultiplier);
+        aiHero = new Hero(sr.x, sr.y, 'red', randomAiKey, false, 1.0);
         aiHeroes = [aiHero];
         runAiShopping(aiHero);
 
@@ -4788,8 +4833,8 @@ function sjExplode(owner, x, y, r, dmg, slow) {
         }
     });
 }
-const SJ_DASH_DIST = 240, SJ_DASH_SPEED = 20;   // 三技每段位移：距離 240（長）、速度 20（原本 150／40）
-function sjDash(h) {   // 三技的一段位移（240）
+const SJ_DASH_DIST = 150, SJ_DASH_SPEED = 20;   // 三技每段位移：距離 150（中距離）、速度 20（比原本 40 慢）
+function sjDash(h) {   // 三技的一段位移（150）
     let dx, dy;
     if (h.isPlayer && (joystickDir.x || joystickDir.y)) { dx = joystickDir.x; dy = joystickDir.y; }
     else {
@@ -4827,7 +4872,7 @@ function sjDash(h) {   // 三技的一段位移（240）
     // 繼續位移的條件：第 1、2 次要撞到敵人或自身技能；第 3 次要撞到且大招期間用過至少 1 次強普；第 4 次要撞到且至少用過 2 次強普；第 5 次之後直接起飛
     let goOn = (ch.count <= 2) ? collided : (ch.count === 3 ? (collided && ch.enh >= 1) : (ch.count === 4 ? (collided && ch.enh >= 2) : false));
     if (goOn) {
-        ch.t = 3; ch.pause = 0.1;   // 位移後停住約 0.1 秒，再等左搖桿推動才位移下一段
+        ch.t = 3; ch.pause = 0.2;   // 位移後停住約 0.2 秒，再等左搖桿推動才位移下一段
         h.setStatus(`颯枷·位移 ${ch.count}/5（推左搖桿繼續）`, 999);
         if (!h.isPlayer) gameTimeout(() => { if (isRunning && h.alive && h.sjChain) sjDash(h); }, 500);   // AI：位移結束後再接下一段
     } else sjEndChain(h);
@@ -5707,6 +5752,120 @@ Hero.prototype.update = function() {
     }
 };
 
+// ================= AI 難度等級（12 級） =================
+const AI_LEVEL_RANKS = ['青銅 III–II', '青銅 I、白銀 III', '白銀 II–I', '黃金 IV–III', '黃金 II–I', '鉑金 V–III', '鉑金 II–I、鑽石 V', '鑽石 IV–II', '鑽石 I、星耀 V–IV', '星耀 III–I', '戰場傳說～先鋒傳說', '璀璨傳說以上（50★+）'];
+// react：看到新目標後的反應幀數；miss：失誤率；lead：技能預判強度；dodge：躲招成功率；retreat：回泉水血量比例；
+// focus：0 打最近／1 打血比例最低／2 打血比例低且落單；kite：遠程走位拉扯；heal：用恢復的血量比例；ult：大招出手門檻（目標血量比例以下才放，1＝不限制）；
+// build：出裝等級（random／role／counter1～3）；order：技能出手順序
+const AI_LEVELS = [null,
+    { react: 48, miss: 0.30, lead: 0,    dodge: 0.00, retreat: 0.10, focus: 0, kite: false, heal: 0,    ult: 1,   build: 'random',   order: 'random' },
+    { react: 42, miss: 0.25, lead: 0,    dodge: 0.05, retreat: 0.15, focus: 0, kite: false, heal: 0,    ult: 1,   build: 'random',   order: 'random' },
+    { react: 36, miss: 0.20, lead: 0,    dodge: 0.15, retreat: 0.20, focus: 0, kite: false, heal: 0,    ult: 1,   build: 'role',     order: 'random' },
+    { react: 30, miss: 0.15, lead: 0.5,  dodge: 0.25, retreat: 0.20, focus: 0, kite: false, heal: 0.35, ult: 0.8, build: 'role',     order: 'fixed' },
+    { react: 24, miss: 0.12, lead: 0.7,  dodge: 0.35, retreat: 0.22, focus: 0, kite: false, heal: 0.35, ult: 0.8, build: 'role',     order: 'fixed' },
+    { react: 21, miss: 0.09, lead: 0.85, dodge: 0.45, retreat: 0.24, focus: 0, kite: false, heal: 0.35, ult: 0.8, build: 'role',     order: 'fixed' },
+    { react: 18, miss: 0.07, lead: 1.0,  dodge: 0.55, retreat: 0.26, focus: 1, kite: true,  heal: 0.45, ult: 0.6, build: 'counter1', order: 'fixed' },
+    { react: 15, miss: 0.05, lead: 1.0,  dodge: 0.65, retreat: 0.28, focus: 1, kite: true,  heal: 0.45, ult: 0.6, build: 'counter2', order: 'fixed' },
+    { react: 12, miss: 0.03, lead: 1.1,  dodge: 0.75, retreat: 0.30, focus: 1, kite: true,  heal: 0.45, ult: 0.6, build: 'counter3', order: 'fixed' },
+    { react: 9,  miss: 0.02, lead: 1.1,  dodge: 0.85, retreat: 0.32, focus: 2, kite: true,  heal: 0.45, ult: 0.5, build: 'counter3', order: 'fixed' },
+    { react: 7,  miss: 0.01, lead: 1.15, dodge: 0.90, retreat: 0.35, focus: 2, kite: true,  heal: 0.45, ult: 0.5, build: 'counter3', order: 'fixed' },
+    { react: 5,  miss: 0,    lead: 1.2,  dodge: 0.95, retreat: 0.35, focus: 2, kite: true,  heal: 0.45, ult: 0.5, build: 'counter3', order: 'fixed' }
+];
+let matchAiLevel = 3, selectedAiLevel = 3;
+function rankToAiLevel(info) {   // 段位 → AI 等級
+    if (info.legend) return (info.stars >= 50) ? 12 : 11;
+    const id = info.id;
+    if (id <= 1) return 1; if (id <= 3) return 2; if (id <= 5) return 3; if (id <= 7) return 4; if (id <= 9) return 5;
+    if (id <= 12) return 6; if (id <= 15) return 7; if (id <= 18) return 8; if (id <= 21) return 9; return 10;
+}
+const AI_LEVEL_RANK_SAMPLE = ['青銅 II', '白銀 III', '白銀 I', '黃金 III', '黃金 I', '鉑金 IV', '鑽石 V', '鑽石 III', '星耀 V', '星耀 II', '戰場傳說', '璀璨傳說'];   // 待機畫面：AI 等級換算成牌位顯示
+function pickAiLevelForNewHero() {   // 排位賽：雙方 AI 等級都是「我的等級 ±2」；一般場／測試：就是選的等級
+    if (!rankedMode) return matchAiLevel;
+    return Math.max(1, Math.min(12, matchAiLevel + Math.floor(Math.random() * 5) - 2));
+}
+function aiProfOf(h) {
+    if (h.aiLevel === undefined) h.aiLevel = pickAiLevelForNewHero();
+    return AI_LEVELS[h.aiLevel] || AI_LEVELS[3];
+}
+function rankLabelOf(h) {   // 待機畫面的牌位：自己用真實牌位，AI 用等級對應的牌位
+    if (h === player && !testMode) { const r = rankInfo(rankPointsNow()); return r.legend ? `${r.name} ★${r.stars}` : r.name; }
+    aiProfOf(h);
+    return AI_LEVEL_RANK_SAMPLE[(h.aiLevel || 3) - 1];
+}
+function suggestedAiLevel() { return rankToAiLevel(rankInfo(Math.max(0, rankPointsNow() - 500))); }   // 一般場預設：你的段位再往下一小級
+function buildAiLevelGrid() {
+    const grid = document.getElementById('ai-level-grid'); if (!grid) return;
+    grid.innerHTML = '';
+    for (let lv = 1; lv <= 12; lv++) {
+        const b = document.createElement('div');
+        b.className = 'ai-diff-btn' + (lv === selectedAiLevel ? ' active' : '');
+        b.innerText = 'Lv' + lv;
+        bindClickElement(b, () => { selectedAiLevel = lv; buildAiLevelGrid(); });
+        grid.appendChild(b);
+    }
+    const sug = suggestedAiLevel();
+    const hint = document.getElementById('ai-level-hint');
+    if (hint) hint.innerHTML = `Lv${selectedAiLevel} ≈ ${AI_LEVEL_RANKS[selectedAiLevel - 1]}<br>建議：Lv${sug}（你的段位再低一級）`;
+    const lbl = document.getElementById('ai-mult-label'); if (lbl) lbl.innerText = 'Lv' + selectedAiLevel;
+}
+function aiTrackVelocities() {   // 每幀記錄每隻英雄的移動速度（AI 預判技能用）
+    entities.forEach(e => {
+        if (!(e instanceof Hero)) return;
+        if (e.aiPx === undefined) { e.aiPx = e.x; e.aiPy = e.y; e.aiVx = 0; e.aiVy = 0; }
+        e.aiVx += ((e.x - e.aiPx) - e.aiVx) * 0.15; e.aiVy += ((e.y - e.aiPy) - e.aiVy) * 0.15;
+        e.aiPx = e.x; e.aiPy = e.y;
+    });
+}
+function aiLeadPoint(me, tgt, prof) {
+    if (!prof.lead || tgt.aiVx === undefined) return { x: tgt.x, y: tgt.y };
+    const d = Math.hypot(tgt.x - me.x, tgt.y - me.y), frames = d / 16;
+    let ox = tgt.aiVx * frames * prof.lead, oy = tgt.aiVy * frames * prof.lead;
+    const l = Math.hypot(ox, oy); if (l > 220) { ox *= 220 / l; oy *= 220 / l; }
+    return { x: tgt.x + ox, y: tgt.y + oy };
+}
+function aiNotifyCast(caster, skillId, dx, dy) {   // 有人放技能：在瞄準線上的 AI 依「躲招成功率」往外側閃避
+    const cfg = ((HERO_DB[caster.heroKey] || {}).skillConfig || {})[skillId];
+    if (!cfg || (cfg.type !== 'direction' && cfg.type !== 'position')) return;
+    const dl = Math.hypot(dx, dy); if (!dl) return; dx /= dl; dy /= dl;
+    const range = cfg.range || 240, width = (cfg.width || 60) + 40;
+    entities.forEach(h => {
+        if (!(h instanceof Hero) || h.isPlayer || !h.alive || h.team === caster.team || h.isReviving || h.isUntargetable || h.isStunned) return;
+        const px = h.x - caster.x, py = h.y - caster.y, along = px * dx + py * dy, side = -dy * px + dx * py;
+        if (along < 0 || along > range + 60 || Math.abs(side) > width) return;
+        if ((h.aiDodgeAt || 0) > 0 || (h.aiDodgeT || 0) > 0) return;
+        const prof = aiProfOf(h);
+        if (!prof.dodge || Math.random() > prof.dodge) return;
+        const sg = Math.sign(side) || (Math.random() < 0.5 ? 1 : -1);
+        h.aiDodgeAt = Math.max(1, Math.round(prof.react * 0.5));
+        h.aiDodgeX = -dy * sg; h.aiDodgeY = dx * sg;
+    });
+}
+function aiShuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
+function aiBuildPlanFor(h) {   // 依 AI 等級決定出裝
+    const lv = (aiProfOf(h), h.aiLevel), key = lv + ':' + h.heroKey;
+    if (h._aiPlanKey === key && h._aiPlan) return h._aiPlan;
+    const base = getAiBuildPlan(h.heroData.role).slice();
+    let plan = base;
+    if (lv <= 2) {   // 1–2 級：幾乎隨機亂買
+        const pool = Object.values(ITEM_DB).filter(it => it.category !== 'test' && it.price >= 1800).map(it => it.id);
+        plan = aiShuffle(pool).slice(0, 6);
+    } else if (lv === 3) {   // 3 級：職業套路但順序亂
+        plan = [base[0]].concat(aiShuffle(base.slice(1)));
+    }
+    if (lv >= 4 && h.heroData.role === 'shooter' && entities.some(e => e instanceof Hero && e.team !== h.team && e.heroData.role === 'tank')) {   // 敵方有坦克：射手先出龍骨劍、晨星（切坦）
+        plan = [plan[0], 'dragon_bone_sword', 'morning_star'].concat(plan.filter((id, i) => i > 0 && id !== 'dragon_bone_sword' && id !== 'morning_star')).slice(0, 6);
+    } else if (lv >= 7 && h.heroData.role !== 'tank') {   // 7 級以上：看敵方陣容，把後面幾格換成針對裝
+        const foes = entities.filter(e => e instanceof Hero && e.team !== h.team);
+        const mag = foes.filter(f => f.heroData.role === 'mage').length, phys = foes.length - mag;
+        const antiPhys = ['fire_armor', 'blessing_shield', 'nirvana_blade'], antiMag = ['druid_armor', 'fairy_pendant', 'blessing_shield'];
+        const picks = mag > phys ? antiMag : (phys > mag ? antiPhys : ['blessing_shield', 'aegis_shield', 'fire_armor']);
+        const slots = lv >= 9 ? [5, 4, 3] : (lv === 8 ? [5, 4] : [5]);
+        slots.forEach((slot, i) => { if (!plan.includes(picks[i])) plan[slot] = picks[i]; });
+    }
+    h._aiPlanKey = key; h._aiPlan = plan;
+    return plan;
+}
+
 Hero.prototype.aiPendingStage = function() {
     if (this.heroKey === 'ryoma' && heroSkillStage['ryoma'][1].canSecondCast) return 1;
     if (this.heroKey === 'murad' && this.muradTimerActive && (this.muradStage1Count || 1) > 1) return 1;
@@ -5733,7 +5892,9 @@ Hero.prototype.aiTryCast = function(target, hero, dist) {
         return;
     }
     let cfgs = HERO_DB[this.heroKey].skillConfig || {};
-    for (let sid of [3, 2, 1]) {
+    const prof = aiProfOf(this);
+    const order = prof.order === 'random' ? aiShuffle([1, 2, 3]) : [3, 2, 1];   // 低等級技能亂放，高等級先大招再二技一技
+    for (let sid of order) {
         if (!this.aiLvls[sid] && !(this.heroKey === 'ligang' && sid === 3)) continue;
         if (this.heroKey === 'ligang' && sid === 3 && (this.lgCharges || 0) <= 0) continue;
         let ready = this.aiCds[sid] <= 0;
@@ -5745,6 +5906,10 @@ Hero.prototype.aiTryCast = function(target, hero, dist) {
         let cfg = cfgs[sid]; if (!cfg) continue;
         let tgt = hero || (sid === 1 && Math.random() < 0.3 ? target : null);
         if (!tgt) continue;
+        if (sid === 3 && prof.ult < 1 && tgt instanceof Hero) {   // 4 級以上：大招不亂放，要目標血量夠低、或團戰（2 人以上）、或自己危險才放
+            const foesNear = entities.filter(e => e instanceof Hero && e.alive && e.team !== this.team && Math.hypot(e.x - this.x, e.y - this.y) <= 450).length;
+            if (tgt.hp > tgt.maxHp * prof.ult && foesNear < 2 && this.hp > this.maxHp * 0.4) continue;
+        }
         let d = Math.hypot(tgt.x - this.x, tgt.y - this.y);
         let dx = (tgt.x - this.x) / (d || 1), dy = (tgt.y - this.y) / (d || 1);
         let range = cfg.range || 150;
@@ -5754,6 +5919,13 @@ Hero.prototype.aiTryCast = function(target, hero, dist) {
         else if (cfg.type === 'pointing') { ok = d <= range + tgt.radius; pointed = tgt; }
         else ok = d <= Math.min(range, 300);
         if (!ok) continue;
+        if (cfg.type === 'direction' || cfg.type === 'position') {   // 技能預判：瞄準目標接下來會走到的位置
+            const lp = aiLeadPoint(this, tgt, prof), d2 = Math.hypot(lp.x - this.x, lp.y - this.y) || 1;
+            dx = (lp.x - this.x) / d2; dy = (lp.y - this.y) / d2;
+            if (cfg.type === 'position') custom = Math.min(d2, range);
+        }
+        if (Math.random() < prof.miss * 0.3) return;   // 失誤：這次沒放出去，稍後再試
+        if (Math.random() < prof.miss) { const a = (Math.random() - 0.5) * 0.9, c = Math.cos(a), s2 = Math.sin(a); const nx = dx * c - dy * s2; dy = dx * s2 + dy * c; dx = nx; }   // 失誤：瞄歪
         this.rotation = Math.atan2(dy, dx);
         castSkillAs(this, this.aiCds, this.aiLvls, sid, dx, dy, custom, pointed);
         if (this.aiCds[sid] <= 0 && !this.aiPendingStage() && !(this.heroKey === 'xiaoqing' && sid === 3 && this.xiaoqingS3Stage2Ready) && !(this.heroKey === 'florentino' && sid === 2 && this.florentinoS2Stage > 1)) this.aiCds[sid] = 1.5;
@@ -5771,9 +5943,25 @@ Hero.prototype.runAi = function(speed, distToFountain) {
     let l1 = Math.min(5, Math.max(1, Math.ceil(rest / 2)));
     this.aiLvls[1] = l1; this.aiLvls[2] = Math.min(5, Math.max(0, rest - l1)); this.aiLvls[3] = l3;
 
+    const prof = aiProfOf(this);   // 這隻 AI 的等級參數
+    if (this.aiReactT > 0) this.aiReactT--;
+    if ((this.aiHealCd || 0) > 0) this.aiHealCd -= 1 / 60;
+    if ((this.aiHot || 0) > 0) { this.aiHot = Math.max(0, this.aiHot - 1 / 60); this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.30 / 5 / 60 * healMult(this)); }
+    if (prof.heal && (this.aiHealCd || 0) <= 0 && this.hp < this.maxHp * prof.heal) {   // 4 級以上：血量低時用恢復（5 秒回 30% 最大生命）
+        this.aiHot = 5; this.aiHealCd = 30;
+        damageTexts.push({ x: this.x, y: this.y - 45, value: '恢復', color: '#69f0ae', life: 0.8 });
+    }
+    if ((this.aiDodgeAt || 0) > 0) { this.aiDodgeAt--; if (this.aiDodgeAt <= 0) this.aiDodgeT = 24; }
+    else if ((this.aiDodgeT || 0) > 0) {   // 躲招：往瞄準線外側閃避
+        this.aiDodgeT--;
+        let cl = clampPosition(this.x + this.aiDodgeX * speed, this.y + this.aiDodgeY * speed, this.radius);
+        this.x = cl.x; this.y = cl.y;
+        return;
+    }
+
     let enemyHeroes = entities.filter(e => e instanceof Hero && e.alive && e.team !== this.team && !e.isUntargetable && !e.suStealth);
     let lowEnemy = enemyHeroes.find(e => e.hp < e.maxHp * 0.2 && Math.hypot(e.x - this.x, e.y - this.y) < 900);
-    let isSelfLowHp = (this.hp < this.maxHp * 0.2);
+    let isSelfLowHp = (this.hp < this.maxHp * prof.retreat);
 
     if (isSelfLowHp && !lowEnemy) this.isRetreatingForHeal = true;
     if (this.hp >= this.maxHp * 0.9) this.isRetreatingForHeal = false;
@@ -5792,9 +5980,12 @@ Hero.prototype.runAi = function(speed, distToFountain) {
         let clamped = clampPosition(this.x + Math.cos(ang) * speed, this.y + Math.sin(ang) * speed, this.radius);
         this.x = clamped.x; this.y = clamped.y;
         let dOpp = Math.hypot(lowEnemy.x - this.x, lowEnemy.y - this.y);
-        this.aiTryCast(lowEnemy, lowEnemy, dOpp);
-        if (dOpp <= getAttackRangeOf(this) + lowEnemy.radius && this.atkCooldown <= 0) {
-            performAttackAs(this);
+        if (this.aiNearId !== lowEnemy.heroKey + lowEnemy.team) { this.aiNearId = lowEnemy.heroKey + lowEnemy.team; this.aiReactT = prof.react; }
+        if (this.aiReactT <= 0) {
+            this.aiTryCast(lowEnemy, lowEnemy, dOpp);
+            if (dOpp <= getAttackRangeOf(this) + lowEnemy.radius && this.atkCooldown <= 0) {
+                performAttackAs(this);
+            }
         }
         return;
     }
@@ -5823,6 +6014,17 @@ Hero.prototype.runAi = function(speed, distToFountain) {
         }
     });
 
+    if (prof.focus && enemyHeroes.length) {   // 7 級以上：集火血量比例低的敵方英雄（10 級以上再優先落單的）
+        let best = null, bs = 9;
+        enemyHeroes.forEach(h => {
+            if (Math.hypot(h.x - this.x, h.y - this.y) > 450) return;
+            let sc = h.hp / h.maxHp;
+            if (prof.focus === 2) sc += 0.12 * enemyHeroes.filter(o => o !== h && Math.hypot(o.x - h.x, o.y - h.y) < 300).length;
+            if (sc < bs) { bs = sc; best = h; }
+        });
+        if (best) { nearestEnemy = best; minDist = Math.hypot(best.x - this.x, best.y - this.y); }
+    }
+
     if (nearestEnemy instanceof Building && (nearestEnemy.type === 'tower' || nearestEnemy.type === 'core')
         && !entities.some(m => m.alive && m.team === this.team && m instanceof Minion && Math.hypot(m.x - nearestEnemy.x, m.y - nearestEnemy.y) <= (nearestEnemy.attackRange || 300) + 40)
         && minDist <= (nearestEnemy.attackRange || 300) + nearestEnemy.radius + 40) {
@@ -5835,13 +6037,19 @@ Hero.prototype.runAi = function(speed, distToFountain) {
 
         let nearHero = null, nhD = 9999;
         enemyHeroes.forEach(h => { let d = Math.hypot(h.x - this.x, h.y - this.y); if (d < nhD) { nhD = d; nearHero = h; } });
-        this.aiTryCast(nearestEnemy instanceof Minion ? nearestEnemy : null, nhD <= 450 ? nearHero : null, nhD);
+        const nid = (nearHero && nhD <= 450) ? nearHero.heroKey + nearHero.team : null;
+        if (nid !== this.aiNearId) { this.aiNearId = nid; if (nid) this.aiReactT = prof.react; }   // 看到新的敵方英雄：要過一小段反應時間才出手
+        const reacting = this.aiReactT > 0;
+        if (!reacting) this.aiTryCast(nearestEnemy instanceof Minion ? nearestEnemy : null, nhD <= 450 ? nearHero : null, nhD);
 
         let curRange = getAttackRangeOf(this);
 
         if (minDist <= curRange + nearestEnemy.radius) {
             if (this.atkCooldown <= 0) {
-                performAttackAs(this);
+                if (!reacting) performAttackAs(this);
+            } else if (prof.kite && nearestEnemy instanceof Hero && (this.range || 0) >= 200 && minDist < curRange * 0.55) {   // 7 級以上遠程：普攻冷卻中往後拉開距離（走A）
+                let cl = clampPosition(this.x - dirX * speed, this.y - dirY * speed, this.radius);
+                this.x = cl.x; this.y = cl.y;
             }
         } else {
             let clamped = clampPosition(this.x + dirX * (speed * 1.0) + (Math.random() - 0.5) * 1.5, this.y + dirY * (speed * 1.0) + (Math.random() - 0.5) * 1.5, this.radius);
@@ -7369,19 +7577,23 @@ function performAttackAs(player, mode = 'normal') {
     let nearestTarget = null;
     let minTargetDist = 9999;
     let bestRank = 99;
+    const pref = (player === getHumanPlayer()) ? getAtkPref() : 'nearest';   // 設定裡選的「普攻優先目標」只套用在自己
     const rankOf = (t) => {
         if (mode === 'lasthit') return t instanceof Minion ? 0 : (t instanceof Hero ? 1 : 2);
         if (mode === 'push') return t instanceof Building ? 0 : (t instanceof Hero ? 1 : 2);
-        return t instanceof Hero ? 0 : 1;
+        return t instanceof Hero ? 0 : (t instanceof Minion ? 1 : 2);   // 敵方英雄 ＞ 小兵 ＞ 防禦塔
     };
+    const metricOf = (t, dist) => pref === 'abs' ? t.hp : (pref === 'pct' ? t.hp / (t.maxHp || 1) : dist);
+    let bestMetric = 1e12;
 
     entities.forEach(target => {
         if (!target.alive || target.team === player.team || target.isUntargetable || target.suStealth) return;
         let dist = Math.hypot(target.x - player.x, target.y - player.y);
         if (dist <= attackRange + target.radius) {
-            let rk = rankOf(target);
-            if (rk < bestRank || (rk === bestRank && dist < minTargetDist)) {
+            let rk = rankOf(target), mt = metricOf(target, dist);
+            if (rk < bestRank || (rk === bestRank && (mt < bestMetric || (mt === bestMetric && dist < minTargetDist)))) {
                 bestRank = rk;
+                bestMetric = mt;
                 minTargetDist = dist;
                 nearestTarget = target;
             }
@@ -7963,6 +8175,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
     }
 
     if (player.equipBonuses && player.equipBonuses.hasSageDomain) { player.sageStacks = Math.min(10, (player.sageStacks || 0) + 1); player.sageStackT = 5; }   // 賢者領域：每次技能 +1 層（持續 5 秒）
+    if ((skillCooldowns[skillId] || 0) <= 0) aiNotifyCast(player, skillId, dirX, dirY);   // 讓對面的 AI 有機會看到並躲招
     let sLv = skillLevels[skillId] || 1;
     let heroKey = player.heroKey;
     let cdrMult = 1 - (player.equipBonuses.cdr || 0);
@@ -10557,6 +10770,7 @@ function gameLoopCore() {
     dyWorldTick();
     zxWorldTick();
     moWorldTick();
+    aiTrackVelocities();
     lgWorldTick();
     xlWorldTick();
     yhWorldTick();
