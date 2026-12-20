@@ -975,6 +975,26 @@ function calcBasicAttackDamage(hero, rawBaseAtk, intervalSec) {
     return rawBaseAtk;   // 普攻傷害＝基礎傷害（含成長），不吃物理攻擊加成；額外傷害（龍骨、冰錘等）另外計算
 }
 
+// 恢復／挑戰者／主動裝備：按住可以拖到右上角「取消」鍵放開來取消，其他地方放開就施放
+function isOverCancelZone(x, y) { return Math.hypot(x - (canvas.width - 120), y - 55) <= 35; }
+function showCancelledText() { if (player) damageTexts.push({ x: player.x, y: player.y - 45, value: '已取消施法', color: '#ff4444', life: 0.8 }); }
+function bindReleaseCast(el, cast) {
+    if (!el || el._relBound) return;
+    el._relBound = true;
+    let down = null;
+    el.addEventListener('pointerdown', e => { down = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { el.setPointerCapture(e.pointerId); } catch (err) {} });
+    el.addEventListener('pointerup', e => {
+        if (!down || down.id !== e.pointerId) return;
+        const d = down; down = null;
+        const now = performance.now();
+        if (el._lastFire && now - el._lastFire < 450) return;
+        if (isOverCancelZone(e.clientX, e.clientY)) { showCancelledText(); return; }
+        el._lastFire = now;
+        cast(e, d);
+    });
+    el.addEventListener('pointercancel', () => { down = null; });
+    el.addEventListener('click', e => e.stopPropagation());
+}
 // 按鈕觸發：用「放開手指」(pointerup) 立刻觸發，不再只靠瀏覽器的 click（觸控時 click 常被吃掉，要點很多次）。
 // click 仍保留當備援；兩條路徑 450ms 內只會觸發一次。
 function bindClickElement(el, fn) {
@@ -1065,6 +1085,7 @@ bindClick('rs-tab-detail', () => { resultTab = 'detail'; document.getElementById
             const dx = e.clientX - down.x, dy = e.clientY - down.y; down = null;
             const now = performance.now();
             if (el._lastFire && now - el._lastFire < 450) return;
+            if (isOverCancelZone(e.clientX, e.clientY)) { showCancelledText(); return; }   // 拖到取消鍵放開：取消
             el._lastFire = now;
             const len = Math.hypot(dx, dy);
             castChallengerSpell(len > 14 ? { x: dx / len, y: dy / len } : null);
@@ -1074,10 +1095,10 @@ bindClick('rs-tab-detail', () => { resultTab = 'detail'; document.getElementById
     })();
 bindClick('challenger-slot', () => openChallengerModal());
 bindClick('btn-chal-close', () => document.getElementById('challenger-modal').classList.add('hidden'));
-    bindClick('btn-heal-spell', () => castHealSpell());
-    bindClick('btn-active-item', () => triggerActiveItemSkill(0));
+    bindReleaseCast(document.getElementById('btn-heal-spell'), () => castHealSpell());
+    bindReleaseCast(document.getElementById('btn-active-item'), () => triggerActiveItemSkill(0));
     bindClick('btn-ammo', () => { if (player && player.heroKey === 'moyan') moSwitchAmmo(player); });
-    bindClick('btn-active-item-2', () => triggerActiveItemSkill(1));
+    bindReleaseCast(document.getElementById('btn-active-item-2'), () => triggerActiveItemSkill(1));
 
     bindClick('top-hud', () => {
         document.getElementById('economy-modal').classList.remove('hidden');
@@ -3359,32 +3380,34 @@ document.querySelectorAll('.skill-btn').forEach(btn => {
 });
 
 // ===== 按鈕滑動指示環：按住技能／普攻／道具／召喚師技能時，按鈕外圍出現圓環，裡面的圓點跟著手指滑動 =====
+let extraDrag = null;   // 恢復／挑戰者／主動裝備的拖曳狀態（用來顯示取消鍵）
 (function bindButtonDragRings() {
     const layer = document.createElement('div'); layer.id = 'drag-ring-layer'; document.body.appendChild(layer);
     const rings = {};
     function move(e) {
         const r = rings[e.pointerId]; if (!r) return;
+        if (r.track && extraDrag) { extraDrag.currentX = e.clientX; extraDrag.currentY = e.clientY; }
         const dx = e.clientX - r.cx, dy = e.clientY - r.cy, len = Math.hypot(dx, dy), k = len > r.max ? r.max / len : 1;
         r.knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
     }
-    function end(e) { const r = rings[e.pointerId]; if (r) { r.el.remove(); delete rings[e.pointerId]; } }
-    function begin(btn, e, size) {
+    function end(e) { const r = rings[e.pointerId]; if (r) { r.el.remove(); delete rings[e.pointerId]; if (r.track && extraDrag && extraDrag.pointerId === e.pointerId) extraDrag = null; } }
+    function begin(btn, e, size, track) {
         end(e);
         const b = btn.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
         const el = document.createElement('div'); el.className = 'drag-ring';
         el.style.cssText = `left:${cx}px; top:${cy}px; width:${size}px; height:${size}px; margin:${-size / 2}px 0 0 ${-size / 2}px;`;
         const knob = document.createElement('div'); knob.className = 'drag-ring-knob'; el.appendChild(knob); layer.appendChild(el);
-        rings[e.pointerId] = { el, knob, cx, cy, max: size / 2 - 18 };
+        rings[e.pointerId] = { el, knob, cx, cy, max: size / 2 - 18, track: !!track };
+        if (track) extraDrag = { pointerId: e.pointerId, currentX: e.clientX, currentY: e.clientY };
         move(e);
     }
     window.addEventListener('pointermove', move, true);
     window.addEventListener('pointerup', end, true);
     window.addEventListener('pointercancel', end, true);
-    const attach = (btn, size, cond) => { if (btn) btn.addEventListener('pointerdown', e => { if (isRunning && !testMode && (!cond || cond(e))) begin(btn, e, size); }); };
+    const attach = (btn, size, cond, track) => { if (btn) btn.addEventListener('pointerdown', e => { if (isRunning && !testMode && (!cond || cond(e))) begin(btn, e, size, track); }); };
     document.querySelectorAll('.skill-btn').forEach(b => attach(b, 150, e => activeSkillDrag && activeSkillDrag.pointerId === e.pointerId));   // 技能鍵（技能真的被按下才顯示）
-    attach(document.getElementById('btn-attack'), 160, e => attackPointerId === e.pointerId);
-    ['btn-active-item', 'btn-active-item-2'].forEach(id => { const b = document.getElementById(id); attach(b, 130, () => !b.classList.contains('hidden')); });
-    ['btn-heal-spell', 'btn-challenger-spell'].forEach(id => attach(document.getElementById(id), 120, null));
+    ['btn-active-item', 'btn-active-item-2'].forEach(id => { const b = document.getElementById(id); attach(b, 130, () => !b.classList.contains('hidden'), true); });   // 這幾顆拖曳時也顯示「取消」鍵
+    ['btn-heal-spell', 'btn-challenger-spell'].forEach(id => attach(document.getElementById(id), 120, null, true));
 })();
 
 function clampPosition(x, y, radius = 26) {
@@ -11047,9 +11070,10 @@ function gameLoopCore() {
 
     ctx.restore();
 
-    if (activeSkillDrag) {
+    if (activeSkillDrag || extraDrag) {
+        const dragPt = activeSkillDrag || extraDrag;
         let cx = canvas.width - 120, cy = 55;
-        let isOverCancel = Math.hypot(activeSkillDrag.currentX - cx, activeSkillDrag.currentY - cy) <= 35;
+        let isOverCancel = Math.hypot(dragPt.currentX - cx, dragPt.currentY - cy) <= 35;
         ctx.save();
         ctx.fillStyle = isOverCancel ? 'rgba(239, 68, 68, 0.9)' : 'rgba(30, 41, 59, 0.8)';
         ctx.strokeStyle = isOverCancel ? '#fef08a' : '#94a3b8';
