@@ -2035,7 +2035,7 @@ const HERO_DB = {
     'sajia': {
         name: '颯枷', type: '法師 / 風暴', role: 'mage', baseHp: 7500, hpGrowth: 300,
         atk: 140, atkGrowth: 18, atkInterval: 0.5, atkRecovery: 0.3, range: 240,
-        skillConfig: { 1: { type: 'direction', range: 240, width: 30 }, 2: { type: 'direction', range: 240, width: 30 }, 3: { type: 'range', range: 150 } }
+        skillConfig: { 1: { type: 'direction', range: 240, width: 30 }, 2: { type: 'direction', range: 240, width: 30 }, 3: { type: 'range', range: 240 } }
     },
     'darxi': {
         name: '達爾西', type: '法師 / 法陣', role: 'mage', baseHp: 7500, hpGrowth: 300,
@@ -4788,7 +4788,8 @@ function sjExplode(owner, x, y, r, dmg, slow) {
         }
     });
 }
-function sjDash(h) {   // 三技的一段位移（150）
+const SJ_DASH_DIST = 240, SJ_DASH_SPEED = 20;   // 三技每段位移：距離 240（長）、速度 20（原本 150／40）
+function sjDash(h) {   // 三技的一段位移（240）
     let dx, dy;
     if (h.isPlayer && (joystickDir.x || joystickDir.y)) { dx = joystickDir.x; dy = joystickDir.y; }
     else {
@@ -4798,12 +4799,12 @@ function sjDash(h) {   // 三技的一段位移（150）
     }
     let l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
     let ox = h.x, oy = h.y;
-    let c = clampPosition(ox + dx * 150, oy + dy * 150, h.radius);
-    h.startDash(c.x, c.y, 40);
+    let c = clampPosition(ox + dx * SJ_DASH_DIST, oy + dy * SJ_DASH_DIST, h.radius);
+    h.startDash(c.x, c.y, SJ_DASH_SPEED);   // 位移距離改長距離 240，速度放慢一點（看得出飛行過程）
     let pAtk = h.getEffectiveAtk();
     let collided = false, hitEnemy = false;
     entities.forEach(e => {
-        if (e.alive && e.team !== h.team && !(e instanceof Building) && !e.isUntargetable && inDirRect(e, ox, oy, dx, dy, 150, 50 + e.radius)) {
+        if (e.alive && e.team !== h.team && !(e instanceof Building) && !e.isUntargetable && inDirRect(e, ox, oy, dx, dy, SJ_DASH_DIST, 50 + e.radius)) {
             let pMAtk = h.getFullStats().mAtk;
             let d = calcRandomDmg(200 + pMAtk * 0.1);
             e.takeDamage(d, h.team, 'magical', h);
@@ -4816,7 +4817,7 @@ function sjDash(h) {   // 三技的一段位移（150）
     sjOrbs.forEach(o => {   // 碰到自己飛行中的 1、2 技能
         if (o.team !== h.team) return;
         let px = o.x - ox, py = o.y - oy;
-        let t = Math.max(0, Math.min(150, px * dx + py * dy));
+        let t = Math.max(0, Math.min(SJ_DASH_DIST, px * dx + py * dy));
         if (Math.hypot(px - dx * t, py - dy * t) <= 60) { collided = true; touchedOwn = true; }
     });
     if (touchedOwn) sjAddStacks(h, 4);   // 位移時觸碰到自身技能：+4 層風煞
@@ -4828,7 +4829,7 @@ function sjDash(h) {   // 三技的一段位移（150）
     if (goOn) {
         ch.t = 3; ch.pause = 0.1;   // 位移後停住約 0.1 秒，再等左搖桿推動才位移下一段
         h.setStatus(`颯枷·位移 ${ch.count}/5（推左搖桿繼續）`, 999);
-        if (!h.isPlayer) gameTimeout(() => { if (isRunning && h.alive && h.sjChain) sjDash(h); }, 150);
+        if (!h.isPlayer) gameTimeout(() => { if (isRunning && h.alive && h.sjChain) sjDash(h); }, 500);   // AI：位移結束後再接下一段
     } else sjEndChain(h);
 }
 function sjEndChain(h) {
@@ -10830,7 +10831,7 @@ function gameLoopCore() {
         if (!(h instanceof Hero) || !h.alive || h.heroKey !== 'sajia') return;
         if (h.sjChain) {
             ctx.save(); ctx.fillStyle = 'rgba(56, 189, 248, 0.10)'; ctx.strokeStyle = 'rgba(125, 211, 252, 0.8)'; ctx.lineWidth = 3;
-            ctx.beginPath(); ctx.arc(h.x, h.y, 150, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+            ctx.beginPath(); ctx.arc(h.x, h.y, SJ_DASH_DIST, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
         }
         if (h.sjFlight) {
             ctx.save(); ctx.fillStyle = 'rgba(190, 242, 100, 0.12)'; ctx.strokeStyle = 'rgba(190, 242, 100, 0.85)'; ctx.lineWidth = 3;
