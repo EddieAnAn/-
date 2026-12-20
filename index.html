@@ -236,11 +236,17 @@
         .stat-compare-table th, .stat-compare-table td { padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.08); text-align: center; }
         .stat-compare-table th { color: #f3c654; background: rgba(0,0,0,0.3); }
 
-        .shop-layout-new { display: flex; gap: 12px; height: 100%; }
+        /* 商店：左側類別、中間裝備列表、右側說明各自獨立捲動；購買／預購按鈕固定在右下角不會被滑掉 */
+        #shop-modal .modal-card { height: min(90vh, 620px); }
+        #shop-modal .modal-body { overflow: hidden; display: flex; min-height: 0; }
+        .shop-layout-new { display: flex; gap: 12px; height: 100%; width: 100%; min-height: 0; }
         .shop-category-sidebar {
-            width: 130px; display: flex; flex-direction: column; gap: 6px;
+            width: 130px; display: flex; flex-direction: column; gap: 6px; flex: none;
             border-right: 1px solid rgba(255,255,255,0.1); padding-right: 10px;
+            overflow-y: auto; min-height: 0;   /* 類別太多（例如有「測試」）時只捲這一欄 */
         }
+        .shop-cat-btn { flex: none; }
+        @media (max-height: 460px) { .shop-cat-btn { padding: 3px 7px; font-size: 0.74rem; min-height: 0 !important; height: 30px; line-height: 1.1; } .shop-category-sidebar { gap: 4px; } }   /* 矮螢幕（手機橫放）：類別按鈕縮小，盡量不用捲動 */
         .shop-cat-btn {
             background: rgba(255,255,255,0.05); border: 1px solid #334155;
             color: #94a3b8; padding: 10px 8px; border-radius: 8px;
@@ -249,9 +255,10 @@
         }
         .shop-cat-btn.active { background: #d97706; border-color: #fde047; color: #fff; }
 
-        .shop-main-area { flex: 1; display: grid; grid-template-columns: 1.35fr 1fr; gap: 12px; }
-        @media (max-width: 600px) { .shop-main-area { grid-template-columns: 1fr; } }
-        .shop-item-list { display: flex; flex-direction: column; gap: 8px; max-height: 48vh; overflow-y: auto; padding-right: 4px; }
+        .shop-main-area { flex: 1; display: grid; grid-template-columns: 1.35fr 1fr; grid-template-rows: minmax(0, 1fr); gap: 12px; min-height: 0; min-width: 0; }
+        @media (max-width: 600px) { .shop-main-area { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } }
+        .shop-item-list { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding-right: 4px; min-height: 0; }
+        .shop-item-card { flex: none; }
         .shop-item-card {
             background: rgba(255,255,255,0.05); border: 1px solid #334155; border-radius: 8px;
             padding: 8px 10px; display: flex; justify-content: space-between; align-items: center;
@@ -261,7 +268,10 @@
         .shop-detail-box {
             background: rgba(0,0,0,0.4); border: 1px solid rgba(243,198,84,0.3);
             border-radius: 8px; padding: 12px; display: flex; flex-direction: column; justify-content: space-between;
+            min-height: 0; overflow: hidden;
         }
+        .shop-detail-scroll { flex: 1; overflow-y: auto; min-height: 0; padding-right: 4px; }   /* 只有文字說明會捲動 */
+        .shop-detail-actions { flex: none; padding-top: 4px; }                                  /* 預購／購買按鈕固定在底部 */
         .owned-slots-bar-icons {
             display: flex; gap: 8px; flex-wrap: wrap; padding: 8px 14px;
             background: rgba(0,0,0,0.45); border-top: 1px solid rgba(255,255,255,0.1);
@@ -977,7 +987,7 @@ function calcBasicAttackDamage(hero, rawBaseAtk, intervalSec) {
 
 // 恢復／挑戰者／主動裝備：按住可以拖到右上角「取消」鍵放開來取消，其他地方放開就施放
 function isOverCancelZone(x, y) { return Math.hypot(x - (canvas.width - 120), y - 55) <= 35; }
-function showCancelledText() { if (player) damageTexts.push({ x: player.x, y: player.y - 45, value: '已取消施法', color: '#ff4444', life: 0.8 }); }
+function showCancelledText() { if (player && player.alive) damageTexts.push({ x: player.x, y: player.y - 45, value: '已取消施法', color: '#ff4444', life: 0.8 }); }
 function bindReleaseCast(el, cast) {
     if (!el || el._relBound) return;
     el._relBound = true;
@@ -1658,7 +1668,7 @@ function renderShopModal() {
             : '';
 
         detailEl.innerHTML = `
-            <div>
+            <div class="shop-detail-scroll">
                 <div style="margin-bottom:8px;">
                     <div style="font-size:1.05rem; font-weight:bold; color:#f3c654;">${selItem.name}</div>
                     <div style="font-size:0.8rem; color:#ffd700;">價格：🪙 ${effPrice} ${effPrice < selItem.price ? `(原價 ${selItem.price} 折抵合成)` : ''}</div>
@@ -1666,7 +1676,7 @@ function renderShopModal() {
                 <div style="font-size:0.8rem; color:#cbd5e1; white-space:pre-line; line-height:1.45;">${selItem.desc}</div>
                 ${subRecHtml}
             </div>
-            <div>
+            <div class="shop-detail-actions">
                 <div class="buy-action-btn ${canBuy ? '' : 'disabled'}" id="btn-buy-selected-item">
                     ${canBuy ? `購買裝備 (🪙 ${effPrice})` : '金幣不足'}
                 </div>
@@ -1885,6 +1895,7 @@ let randomAiKey = 'lindis';
 let challengerCooldown = 0;
 let healSpellCooldown = 0;
 let healActiveTimer = 0;
+let healHotTimer = 0;   // 恢復：5 秒內恢復 30% 最大生命的剩餘秒數
 let challengerBuffTimer = 0;
 
 let gameTimeSeconds = 0;
@@ -1978,7 +1989,7 @@ const HERO_DB = {
     },
     'lindis': { 
         name: '蘭鐸', type: '射手 / 靈動刺客', role: 'shooter', baseHp: 7800, hpGrowth: 300, 
-        atk: 60, atkGrowth: 8, atkInterval: 0.3, atkRecovery: 0.15, range: 240,
+        atk: 80, atkGrowth: 8, atkInterval: 0.3, atkRecovery: 0.15, range: 240,
         skillConfig: { 1: { type: 'direction', range: 60 }, 2: { type: 'range', range: 240 }, 3: { type: 'direction', range: 150 } }
     },
     'slimz': {
@@ -2492,8 +2503,7 @@ function castHealSpell() {
     if (healSpellCooldown > 0 || !player || !player.alive) return;
     let cReduction = player.equipBonuses.challengerCdr || 0;
     healSpellCooldown = 30 * (1 - cReduction);
-    healActiveTimer = 2.0;
-    player.hp = Math.min(player.maxHp, player.hp + (player.maxHp * 0.10) * healMult(player));   // 恢復：自身 10% 最大生命值
+    healActiveTimer = 5.0; healHotTimer = 5.0;   // 恢復：5 秒內共恢復 30% 最大生命值（每秒 6%）
     attackEffects.push({ x: player.x, y: player.y, life: 0.6, radius: 55, color: '#00e676' });
     updateSkillUI();
 }
@@ -2936,7 +2946,7 @@ function confirmStartGame() {
     gameTimeSeconds = 0; passiveExpTimer = 0; hasFirstBloodOccurred = false;
     skillCooldowns = { 1: 0, 2: 0, 3: 0 };
     skillLevels = { 1: 0, 2: 0, 3: 0 };
-    challengerCooldown = 0; healSpellCooldown = 0; healActiveTimer = 0; challengerBuffTimer = 0; applyChallengerHud();
+    challengerCooldown = 0; healSpellCooldown = 0; healActiveTimer = 0; healHotTimer = 0; challengerBuffTimer = 0; applyChallengerHud();
     unallocatedPoints = 1;
     activeSkillDrag = null;
     preorderedItemId = null; preorderSlots = [null, null, null, null, null, null]; shopBarMode = 'equip'; poSwapSel = -1; currentShopCategory = 'attack'; clearBannerQueue();
@@ -3405,9 +3415,15 @@ let extraDrag = null;   // 恢復／挑戰者／主動裝備的拖曳狀態（�
     window.addEventListener('pointerup', end, true);
     window.addEventListener('pointercancel', end, true);
     const attach = (btn, size, cond, track) => { if (btn) btn.addEventListener('pointerdown', e => { if (isRunning && !testMode && (!cond || cond(e))) begin(btn, e, size, track); }); };
-    document.querySelectorAll('.skill-btn').forEach(b => attach(b, 150, e => activeSkillDrag && activeSkillDrag.pointerId === e.pointerId));   // 技能鍵（技能真的被按下才顯示）
-    ['btn-active-item', 'btn-active-item-2'].forEach(id => { const b = document.getElementById(id); attach(b, 130, () => !b.classList.contains('hidden'), true); });   // 這幾顆拖曳時也顯示「取消」鍵
-    ['btn-heal-spell', 'btn-challenger-spell'].forEach(id => attach(document.getElementById(id), 120, null, true));
+    document.querySelectorAll('.skill-btn').forEach(b => attach(b, 150, e => activeSkillDrag && activeSkillDrag.pointerId === e.pointerId && player && player.alive && (document.getElementById('cd-' + activeSkillDrag.skillId) || { classList: { contains: () => true } }).classList.contains('hidden')));   // 技能鍵：技能真的被按下、活著、不在冷卻才顯示
+    const ACT_CD_VAR = { frost_orb: 'frostOrbCd', thorn_armor: 'thornCd', void_blade: 'voidBladeCd', rock_shield: 'rockShieldCd', sun_bow: 'sunBowCd' };
+    [['btn-active-item', 0], ['btn-active-item-2', 1]].forEach(([id, slot]) => { const b = document.getElementById(id); attach(b, 130, () => {   // 主動裝備：活著、有裝備、不在冷卻才顯示，並顯示「取消」鍵
+        if (!player || !player.alive || b.classList.contains('hidden')) return false;
+        const aid = getActiveItemList(player)[slot];
+        return !!aid && !((player[ACT_CD_VAR[aid]] || 0) > 0);
+    }, true); });
+    attach(document.getElementById('btn-heal-spell'), 120, () => player && player.alive && healSpellCooldown <= 0, true);
+    attach(document.getElementById('btn-challenger-spell'), 120, () => player && player.alive && challengerCooldown <= 0, true);
 })();
 
 function clampPosition(x, y, radius = 26) {
@@ -4806,12 +4822,13 @@ function sjDash(h) {   // 三技的一段位移（150）
     if (touchedOwn) sjAddStacks(h, 4);   // 位移時觸碰到自身技能：+4 層風煞
     let ch = h.sjChain || (h.sjChain = { count: 0, enh: 0, t: 3, pause: 0 });
     ch.count++;
+    if (touchedOwn) ch.enh++;   // 增加段數的方式：使用強普，或位移時碰撞到自身技能
     // 繼續位移的條件：第 1、2 次要撞到敵人或自身技能；第 3 次要撞到且大招期間用過至少 1 次強普；第 4 次要撞到且至少用過 2 次強普；第 5 次之後直接起飛
     let goOn = (ch.count <= 2) ? collided : (ch.count === 3 ? (collided && ch.enh >= 1) : (ch.count === 4 ? (collided && ch.enh >= 2) : false));
     if (goOn) {
-        ch.t = 3; ch.pause = 0.4;   // 停住，等左搖桿再次移動
-        h.setStatus(`颯枷·位移 ${ch.count}（推左搖桿繼續）`, 999);
-        if (!h.isPlayer) gameTimeout(() => { if (isRunning && h.alive && h.sjChain) sjDash(h); }, 450);
+        ch.t = 3; ch.pause = 0.1;   // 位移後停住約 0.1 秒，再等左搖桿推動才位移下一段
+        h.setStatus(`颯枷·位移 ${ch.count}/5（推左搖桿繼續）`, 999);
+        if (!h.isPlayer) gameTimeout(() => { if (isRunning && h.alive && h.sjChain) sjDash(h); }, 150);
     } else sjEndChain(h);
 }
 function sjEndChain(h) {
@@ -4820,7 +4837,7 @@ function sjEndChain(h) {
     if (h.statusDuration > 100) h.setStatus('', 0);   // 清掉待命提示
     if (ch.count === 0) { h.setStatus('', 0); return; }   // 一次都沒位移就取消，不進冷卻
     let cds = sjCds(h);
-    let full = Math.max(10, 35 - (sjLv(h, 3) - 1) * 2) * (1 - (h.equipBonuses.cdr || 0));
+    let full = Math.max(10, 40 - (sjLv(h, 3) - 1) * 2) * (1 - (h.equipBonuses.cdr || 0));   // 大招冷卻 40（每級 -2）
     if (ch.count >= 3) {   // 3～5 次：進入冷卻並起飛，每層風煞減 0.5 秒冷卻
         cds[3] = Math.max(0, full - 0.5 * (h.sjWind || 0));
         h.sjWind = 0;
@@ -4935,7 +4952,7 @@ function sjWorldTick() {
                 if (Math.hypot(t.x - b.x, t.y - b.y) <= t.radius + 10) {
                     let cnt = (b.owner.sjHits && b.owner.sjHits.get(t)) || 0;
                     if (b.owner.sjHits) b.owner.sjHits.set(t, cnt + 1);
-                    let d = calcRandomDmg((800 + b.mAtk * 0.5) * Math.max(0, 1 - 0.1 * cnt));   // 重複命中每次 -10% 傷害
+                    let d = calcRandomDmg((700 + (sjLv(b.owner, 3) - 1) * 30 + b.mAtk * 0.3) * Math.max(0, 1 - 0.1 * cnt));   // 大招每顆法球：700（每級 +30）+ 30% 魔攻；重複命中每次 -10% 傷害
                     t.takeDamage(d, b.team, 'magical', b.owner);
                     sageAddStack(b.owner);   // 賢者領域：大招羽毛命中也疊層
                     damageTexts.push({ x: t.x, y: t.y - 40, value: `${Math.floor(d)}`, color: '#c084fc', life: 0.8 });
@@ -7672,7 +7689,7 @@ function performAttackAs(player, mode = 'normal') {
             for (let i = 0; i < attackCount; i++) {
                 gameTimeout(() => {
                     if (!nearestTarget.alive) return;
-                    let maxHpDmg = 0;   // 已刪除：附帶目標 1% 最大生命
+                    let maxHpDmg = nearestTarget.maxHp * 0.005;   // 每下普攻額外造成目標 0.5% 最大生命值
                     let totalDmg = calcRandomDmg(rawFinalAtk + maxHpDmg);
                     nearestTarget.takeDamage(totalDmg, player.team, 'physical', player);
                     applyEquipmentBasicAttackBonus(player, nearestTarget, pAtkVal);
@@ -9904,6 +9921,14 @@ function updateStatusBuffBar() {
         if (player.zx2) items.push({ name: '二技能·第二階段', icon: '二技', timer: Math.max(0, player.zx2.t), border: '#0ea5e9', color: '#7dd3fc' });
         if (player.zxUlt) items.push({ name: `萬星歸弦·第${player.zxUlt.stage}階段`, icon: '大招', timer: Math.max(0, player.zxUlt.stT || 0), border: '#a78bfa', color: '#ddd6fe' });
     }
+    if (healHotTimer > 0) items.push({ name: '恢復（5 秒內回復 30% 最大生命）', icon: '恢復', timer: healHotTimer, border: '#00e676', color: '#69f0ae' });
+    if (player.heroKey === 'sajia') {
+        if (player.sjChain) {
+            let ch = player.sjChain;
+            items.push({ name: ch.count === 0 ? '大招待命（推左搖桿開始位移）' : `大招 位移 ${ch.count}/5 段（強普／碰撞 ${ch.enh} 次）`, icon: `${ch.count}/5`, timer: 0, border: '#38bdf8', color: '#7dd3fc' });
+        }
+        if (player.sjFlight) items.push({ name: '起飛', icon: '起飛', timer: player.sjFlight.t, border: '#bef264', color: '#d9f99d' });
+    }
     if (player.heroKey === 'moyan') {
         let ann = player.moAmmo === 'ann';
         items.push({ name: ann ? '湮滅彈' : '破甲彈', icon: ann ? '湮滅' : '破甲', timer: 0, border: ann ? '#a855f7' : '#f97316', color: ann ? '#e9d5ff' : '#fed7aa' });
@@ -10321,6 +10346,11 @@ function gameLoopCore() {
     if (challengerCooldown > 0) challengerCooldown = Math.max(0, challengerCooldown - 1 / 60);
     if (healSpellCooldown > 0) healSpellCooldown = Math.max(0, healSpellCooldown - 1 / 60);
     if (healActiveTimer > 0) healActiveTimer = Math.max(0, healActiveTimer - 1 / 60);
+    if (healHotTimer > 0) {
+        healHotTimer = Math.max(0, healHotTimer - 1 / 60);
+        if (player && player.alive) player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.30 / 5 / 60 * healMult(player));
+        else healHotTimer = 0;
+    }
     if (challengerBuffTimer > 0) challengerBuffTimer = Math.max(0, challengerBuffTimer - 1 / 60);
 
     for (let i = 1; i <= 3; i++) {
