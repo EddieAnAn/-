@@ -1299,66 +1299,120 @@ function getActiveItemList(h) {
     return ['frost_orb', 'thorn_armor', 'void_blade', 'rock_shield', 'sun_bow'].filter(id => h && h.inventory.includes(id)).slice(0, 2);
 }
 
-function triggerActiveItemSkill(slot = 0) {
-    if (!player || !player.alive) return;
-    let activeId = getActiveItemList(player)[slot];
+function useActiveItemFor(h, activeId) {   // 主動裝備效果（玩家和 AI 共用）
+    if (!h || !h.alive || !activeId) return false;
+    const refreshUI = () => { if (h.isPlayer) { updateActiveItemUI(); updateStatusBuffBar(); } };
     if (activeId === 'thorn_armor') {
-        if ((player.thornCd || 0) > 0 || player.isReviving) return;
-        player.thornCd = 40;
-        player.thornActiveTimer = 5.0;
-        damageTexts.push({ x: player.x, y: player.y - 45, value: '反彈傷害！', color: '#fca5a5', life: 1.0 });
-        updateActiveItemUI();
-        updateStatusBuffBar();
-        return;
+        if ((h.thornCd || 0) > 0 || h.isReviving) return false;
+        h.thornCd = 40;
+        h.thornActiveTimer = 5.0;
+        damageTexts.push({ x: h.x, y: h.y - 45, value: '反彈傷害！', color: '#fca5a5', life: 1.0 });
+        refreshUI(); return true;
     }
-    if (activeId === 'void_blade' && (player.voidBladeCd || 0) <= 0 && !player.isReviving) {
-        player.voidBladeCd = 60;
-        player.voidGuardTimer = 2.0;
-        damageTexts.push({ x: player.x, y: player.y - 45, value: '驅散！減傷40%', color: '#e2e8f0', life: 1.0 });
-        updateActiveItemUI();
-        updateStatusBuffBar();
-        return;
+    if (activeId === 'void_blade' && (h.voidBladeCd || 0) <= 0 && !h.isReviving) {
+        h.voidBladeCd = 60;
+        h.voidGuardTimer = 2.0;
+        damageTexts.push({ x: h.x, y: h.y - 45, value: '驅散！減傷40%', color: '#e2e8f0', life: 1.0 });
+        refreshUI(); return true;
     }
-    if (activeId === 'rock_shield' && (player.rockShieldCd || 0) <= 0 && !player.isReviving) {
-        player.rockShieldCd = 60;
-        let rv = player.maxHp * 2.0;
-        player.shield = (player.shield || 0) + rv;
-        player.rockShieldVal = rv;
-        player.rockShieldTimer = 5.0;
-        damageTexts.push({ x: player.x, y: player.y - 45, value: `岩盾 +${Math.floor(rv)}`, color: '#d6d3d1', life: 1.0 });
-        updateActiveItemUI();
-        updateStatusBuffBar();
-        return;
+    if (activeId === 'rock_shield' && (h.rockShieldCd || 0) <= 0 && !h.isReviving) {
+        h.rockShieldCd = 60;
+        let rv = h.maxHp * 2.0;
+        h.shield = (h.shield || 0) + rv;
+        h.rockShieldVal = rv;
+        h.rockShieldTimer = 5.0;
+        damageTexts.push({ x: h.x, y: h.y - 45, value: `岩盾 +${Math.floor(rv)}`, color: '#d6d3d1', life: 1.0 });
+        refreshUI(); return true;
     }
-    if (activeId === 'sun_bow' && (player.sunBowCd || 0) <= 0 && !player.isReviving) {
-        player.sunBowCd = 30;
-        player.sunBowTimer = 5.0;
-        damageTexts.push({ x: player.x, y: player.y - 45, value: '追日！射程+40', color: '#fde047', life: 1.0 });
-        updateActiveItemUI();
-        updateStatusBuffBar();
-        return;
+    if (activeId === 'sun_bow' && (h.sunBowCd || 0) <= 0 && !h.isReviving) {
+        h.sunBowCd = 30;
+        h.sunBowTimer = 5.0;
+        damageTexts.push({ x: h.x, y: h.y - 45, value: '追日！射程+40', color: '#fde047', life: 1.0 });
+        refreshUI(); return true;
     }
-    if (activeId === 'frost_orb' && (player.frostOrbCd || 0) <= 0) {
-        player.frostOrbCd = 60;
-        player.isUntargetable = true;
-        player.isCastingAction = true;
-        player.isFrozenBlock = true;
-        player.setStatus('凝霜冰塊', 1.75);
-        damageTexts.push({ x: player.x, y: player.y - 45, value: '凝霜冰塊！', color: '#38bdf8', life: 1.0 });
+    if (activeId === 'frost_orb' && (h.frostOrbCd || 0) <= 0) {
+        h.frostOrbCd = 60;
+        h.isUntargetable = true;
+        h.isCastingAction = true;
+        h.isFrozenBlock = true;
+        h.setStatus('凝霜冰塊', 1.75);
+        damageTexts.push({ x: h.x, y: h.y - 45, value: '凝霜冰塊！', color: '#38bdf8', life: 1.0 });
 
         gameTimeout(() => {
-            if (!isRunning || !player) return;
-            player.isUntargetable = false;
-            player.isCastingAction = false;
-            player.isFrozenBlock = false;
-            let shVal = player.maxHp * 0.50;
-            player.shield = Math.min(player.maxHp, (player.shield || 0) + shVal);
-            player.frostShieldVal = shVal;
-            player.frostShieldTimer = 2.0;
-            damageTexts.push({ x: player.x, y: player.y - 45, value: `護盾 +${Math.floor(shVal)}`, color: '#38bdf8', life: 1.0 });
+            if (!isRunning || !h) return;
+            h.isUntargetable = false;
+            h.isCastingAction = false;
+            h.isFrozenBlock = false;
+            let shVal = h.maxHp * 0.50;
+            h.shield = Math.min(h.maxHp, (h.shield || 0) + shVal);
+            h.frostShieldVal = shVal;
+            h.frostShieldTimer = 2.0;
+            damageTexts.push({ x: h.x, y: h.y - 45, value: `護盾 +${Math.floor(shVal)}`, color: '#38bdf8', life: 1.0 });
         }, 1750);
-        updateActiveItemUI();
+        if (h.isPlayer) updateActiveItemUI();
+        return true;
     }
+    return false;
+}
+function triggerActiveItemSkill(slot = 0) {
+    if (!player || !player.alive) return;
+    useActiveItemFor(player, getActiveItemList(player)[slot]);
+}
+
+// ================= AI 殘血換裝（8 級以上、15 分鐘後、總經濟 20000 以上）=================
+function aiNetWorth(h) { return (h.gold || 0) + h.inventory.reduce((a, id) => a + ((ITEM_DB[id] || {}).price || 0), 0); }
+function aiItemIdx(h, exclude, pickMax) {
+    let bi = -1, bp = pickMax ? -1 : 1e9;
+    h.inventory.forEach((id, i) => {
+        if (exclude.includes(id)) return;
+        const pr = (ITEM_DB[id] || {}).price || 0;
+        if (pickMax ? pr > bp : pr < bp) { bp = pr; bi = i; }
+    });
+    return bi;
+}
+function aiTryBuy(h, id) {   // 買得起就買；欄位滿了就先賣掉最便宜的一件再買
+    if (buyItemForHero(h, id)) return true;
+    const item = ITEM_DB[id]; if (!item) return false;
+    const i = aiItemIdx(h, [id], false);
+    if (i >= 0 && h.inventory.length >= 6 && h.gold + Math.floor(ITEM_DB[h.inventory[i]].price * 0.7) >= getEffectiveBuyPrice(h, item)) {
+        sellItemForHero(h, i);
+        return buyItemForHero(h, id);
+    }
+    return false;
+}
+function aiEmergencySwap(h) {
+    const say = txt => damageTexts.push({ x: h.x, y: h.y - 70, value: txt, color: '#facc15', life: 1.2 });
+    const sellOf = id => Math.floor((ITEM_DB[id] || { price: 0 }).price * 0.7);
+    // 1) 先把最貴的那件換成復活甲（涅槃之刃）
+    if (!h.inventory.includes('nirvana_blade')) {
+        const i = aiItemIdx(h, ['nirvana_blade'], true);
+        if (i >= 0 && h.gold + sellOf(h.inventory[i]) >= ITEM_DB.nirvana_blade.price) { sellItemForHero(h, i); buyItemForHero(h, 'nirvana_blade'); say('換裝：復活甲'); }
+    }
+    // 2) 錢夠：賣復活甲 → 買凝霜並立刻使用 → 買岩盾並立刻使用 → 再換碎空長刃並使用
+    let chained = false;
+    const ni = h.inventory.indexOf('nirvana_blade');
+    if (!h.inventory.includes('frost_orb') && ni >= 0 && h.gold + sellOf('nirvana_blade') >= getEffectiveBuyPrice(h, ITEM_DB.frost_orb)) {
+        sellItemForHero(h, ni);
+        if (aiTryBuy(h, 'frost_orb')) { useActiveItemFor(h, 'frost_orb'); chained = true; say('賣復活甲 → 凝霜'); }
+    }
+    if (h.inventory.includes('frost_orb') && !chained && (h.frostOrbCd || 0) <= 0) { useActiveItemFor(h, 'frost_orb'); chained = true; }
+    if (chained) {
+        if (!h.inventory.includes('rock_shield') && aiTryBuy(h, 'rock_shield')) { useActiveItemFor(h, 'rock_shield'); say('買岩盾'); }
+        if (!h.inventory.includes('void_blade')) {   // 再買碎空長刃（死刀）並使用；主動裝備已滿兩件就先賣掉冷卻中的凝霜
+            let ok = aiTryBuy(h, 'void_blade');
+            if (!ok && h.inventory.includes('frost_orb') && h.gold + sellOf('frost_orb') >= getEffectiveBuyPrice(h, ITEM_DB.void_blade)) {
+                sellItemForHero(h, h.inventory.indexOf('frost_orb'));
+                ok = aiTryBuy(h, 'void_blade');
+            }
+            if (ok) { useActiveItemFor(h, 'void_blade'); say('換碎空長刃'); }
+        }
+        return;
+    }
+    // 3) 錢不夠：改買其他防禦裝（依敵方傷害類型選）
+    const foes = entities.filter(e => e instanceof Hero && e.team !== h.team);
+    const mag = foes.filter(f => f.heroData.role === 'mage').length;
+    const list = mag > foes.length - mag ? ['druid_armor', 'fairy_pendant', 'blessing_shield', 'aegis_shield'] : ['fire_armor', 'blessing_shield', 'aegis_shield', 'thorn_armor'];
+    for (const id of list) { if (!h.inventory.includes(id) && aiTryBuy(h, id)) { say('換裝：' + (ITEM_DB[id] || {}).name); break; } }
 }
 
 function updateActiveItemUI() {
@@ -1427,6 +1481,11 @@ function freeSlotForAi(aiEntity, targetItem, plan) {
 function runAiShopping(aiEntity) {
     if (!aiEntity || !aiEntity.alive || aiEntity.isPlayer) return;
     let plan = aiBuildPlanFor(aiEntity);
+    if (aiProfOf(aiEntity).specBuild && aiEntity.heroData.role !== 'tank') {   // 9 級以上：我方落後很多，最後一件換成生存裝
+        let myK = 0, foeK = 0;
+        entities.forEach(e => { if (e instanceof Hero) { if (e.team === aiEntity.team) myK += e.kills; else foeK += e.kills; } });
+        if (foeK - myK >= 4 && !plan.includes('blessing_shield')) { plan = plan.slice(); plan[5] = 'blessing_shield'; }
+    }
     const fallback = ['king_of_swords', 'lich_crown', 'aegis_shield', 'nirvana_blade'];
     for (let guard = 0; guard < 8; guard++) {
         let targetId = plan.find(id => !aiEntity.inventory.includes(id));
@@ -2325,6 +2384,10 @@ function heroPower(key) {   // 英雄強度：先看數值（滿血量＋輸出�
     const lv = 10, hp = h.baseHp + h.hpGrowth * (lv - 1), atk = h.atk + h.atkGrowth * (lv - 1);
     const dps = atk / Math.max(0.25, h.atkInterval) * (0.8 + 0.4 * Math.min(2, (h.range || 150) / 240));
     let power = hp / 10000 + dps / 700;
+    const tg = AI_SKILL_TAGS[key] || {}; let burst = 0, utility = 0;
+    [1, 2, 3].forEach(sid => { const t = tg[sid]; if (!t) return; burst += Math.min(t.dmg || 0, 2500); utility += (t.ctrl ? 0.18 : 0) + (t.dash ? 0.1 : 0) + (t.def ? 0.05 : 0); });
+    power += burst / 5000 + utility;   // 技能實測傷害與控制、位移也算進強度（法師的威力在技能）
+    power *= ({ mage: 1.15, assassin: 1.05, tank: 1.0, warrior: 1.0, shooter: 1.0 })[h.role] || 1;
     const st = ((currentUserData && currentUserData.heroStats) || {})[key];
     if (st && st.games >= 3) power *= 1 + (st.wins / st.games - 0.5) * Math.min(1, st.games / 10);
     return power;
@@ -2342,15 +2405,27 @@ function bpAiChoose(seat, pool) {
     const keysOf = (side, except) => bpState.seats.filter(x => x.side === side && x !== except && x.pick).map(x => x.pick);
     const enemy = keysOf(other, null), ally = keysOf(seat.side, seat);
     const role = k => (HERO_DB[k] || {}).role;
-    const isBuster = k => role(k) === 'shooter';
+    const isBuster = k => role(k) === 'shooter' && k !== 'zhuxing';   // 逐星沒辦法切坦（不算切坦射手）
     const rnd = arr => arr[Math.floor(Math.random() * arr.length)];
     let cand = [];
-    if (enemy.some(k => role(k) === 'tank') && !ally.some(isBuster)) {
+    const needTank = !ally.some(k => role(k) === 'tank'), needShooter = !ally.some(k => role(k) === 'shooter'), needBuster = !ally.some(isBuster);   // 一隊通常有一個坦克、一個射手；切坦用的射手另外算
+    if (enemy.some(k => role(k) === 'tank') && needBuster) {
         const shooters = pool.filter(k => role(k) === 'shooter');
-        const best = shooters.filter(k => ['lindis', 'moyan', 'zhuxing'].includes(k));   // 有最大生命傷害／破甲的射手優先
-        cand = best.length ? best : shooters;
+        const best = shooters.filter(k => ['lindis', 'moyan'].includes(k));   // 有最大生命傷害的射手優先
+        const busters = shooters.filter(isBuster);
+        cand = best.length ? best : (busters.length ? busters : shooters);
     }
-    if (!cand.length && enemy.length && !enemy.some(isBuster) && !ally.some(k => role(k) === 'tank')) cand = pool.filter(k => role(k) === 'tank');
+    if (!cand.length && enemy.length && !enemy.some(isBuster) && needTank) cand = pool.filter(k => role(k) === 'tank');
+    if (!cand.length && (needTank || needShooter)) {   // 補齊一坦一射：兩個都缺時先搶比較強的那個位置
+        const tanks = needTank ? pool.filter(k => role(k) === 'tank') : [], shooters = needShooter ? pool.filter(k => role(k) === 'shooter') : [];
+        const bt = bpTopByPower(tanks, 1)[0], bs = bpTopByPower(shooters, 1)[0];
+        if (bt && bs) cand = [heroPower(bt) >= heroPower(bs) ? bt : bs]; else cand = tanks.concat(shooters);
+    }
+    if (!cand.length && enemy.length) {   // 一坦一射都有了：看對面陣容補最後一隻
+        const mages = enemy.filter(k => role(k) === 'mage').length, assassins = enemy.filter(k => role(k) === 'assassin').length;
+        if (assassins >= 2) cand = pool.filter(k => role(k) === 'warrior' || role(k) === 'tank');   // 對面刺客多：補能扛能反打的
+        else if (mages >= 2) cand = pool.filter(k => role(k) === 'assassin' || role(k) === 'mage');   // 對面法師多：補能快速切進去的
+    }
     if (!cand.length) cand = bpTopByPower(pool, 3);   // 沒有陣容上的需求：選最強的幾隻之一
     else { const top = bpTopByPower(cand, 2); cand = top; }   // 符合陣容需求的人選裡，挑強度最高的
     return rnd(cand);
@@ -2636,7 +2711,7 @@ let peekActive = false, freeCamPrev = false;
     });
     peek.addEventListener('pointermove', e => {
         if (!pd || e.pointerId !== pd.id) return;
-        panTestCam(-(e.clientX - pd.x), -(e.clientY - pd.y), peek.parentNode.getBoundingClientRect());   // 手指往哪個方向滑，視野就往哪個方向
+        panTestCam(-(e.clientX - pd.x) * 2, -(e.clientY - pd.y) * 2, peek.parentNode.getBoundingClientRect());   // 手指往哪個方向滑，視野就往哪個方向（靈敏度 2 倍）
         pd.x = e.clientX; pd.y = e.clientY;
     });
     const pend = e => { if (pd && e.pointerId === pd.id) { pd = null; peekActive = false; } };
@@ -4883,7 +4958,7 @@ function sjEndChain(h) {
     if (h.statusDuration > 100) h.setStatus('', 0);   // 清掉待命提示
     if (ch.count === 0) { h.setStatus('', 0); return; }   // 一次都沒位移就取消，不進冷卻
     let cds = sjCds(h);
-    let full = Math.max(10, 40 - (sjLv(h, 3) - 1) * 2) * (1 - (h.equipBonuses.cdr || 0));   // 大招冷卻 40（每級 -2）
+    let full = Math.max(10, 50 - (sjLv(h, 3) - 1) * 5) * (1 - (h.equipBonuses.cdr || 0));   // 大招冷卻 50（每級 -5）
     if (ch.count >= 3) {   // 3～5 次：進入冷卻並起飛，每層風煞減 0.5 秒冷卻
         cds[3] = Math.max(0, full - 0.5 * (h.sjWind || 0));
         h.sjWind = 0;
@@ -5771,7 +5846,109 @@ const AI_LEVELS = [null,
     { react: 7,  miss: 0.01, lead: 1.15, dodge: 0.90, retreat: 0.35, focus: 2, kite: true,  heal: 0.45, ult: 0.5, build: 'counter3', order: 'fixed' },
     { react: 5,  miss: 0,    lead: 1.2,  dodge: 0.95, retreat: 0.35, focus: 2, kite: true,  heal: 0.45, ult: 0.5, build: 'counter3', order: 'fixed' }
 ];
+const AI_SKILL_TAGS = {
+    valhein: { 1: { dmg: 470 }, 2: { ctrl: 1, dmg: 0 }, 3: { dmg: 456 } },
+    nakroth: { 1: { dash: 240, dir: "f", ctrl: 1, dmg: 551 }, 2: { dash: 200, dir: "b", dmg: 0 }, 3: { ctrl: 1, evade: 1, dmg: 355 } },
+    ryoma: { 1: { dash: 120, dir: "b", dmg: 392 }, 2: { ctrl: 1, dmg: 999 }, 3: { def: 1, dmg: 1166 } },
+    quillen: { 1: { dmg: 0 }, 2: { dash: 60, dir: "f", dmg: 0 }, 3: { dash: 150, dir: "f", def: 1, dmg: 0 } },
+    krixi: { 1: { dmg: 1186 }, 2: { ctrl: 1, dmg: 231 }, 3: { dmg: 1974 } },
+    alice: { 1: { ctrl: 1, def: 1, dmg: 577 }, 2: { def: 1, dmg: 0 }, 3: { ctrl: 1, def: 1, dmg: 559 } },
+    tarra: { 1: { def: 1, dmg: 211 }, 2: { dash: 240, dir: "f", def: 1, dmg: 185 }, 3: { def: 1, dmg: 0 } },
+    liliana: { 1: { dmg: 1030 }, 2: { ctrl: 1, dmg: 414 }, 3: { dash: 150, dir: "f", evade: 1, dmg: 378 } },
+    raz: { 1: { dash: 60, dir: "f", dmg: 0 }, 2: { dmg: 0 }, 3: { dash: 150, dir: "f", dmg: 0 } },
+    murad: { 1: { dash: 60, dir: "f", ctrl: 1, dmg: 618 }, 2: { slow: 1, evade: 1, dmg: 709 }, 3: { dmg: 0 } },
+    butterfly: { 1: { def: 1, dmg: 0 }, 2: { dmg: 737 }, 3: { dash: 300, dir: "f", dmg: 1031 } },
+    lindis: { 1: { dash: 60, dir: "f", dmg: 0 }, 2: { evade: 1, dmg: 0 }, 3: { ctrl: 1, dmg: 0 } },
+    slimz: { 1: { ctrl: 1, dmg: 563 }, 2: { dash: 240, dir: "f", dmg: 0 }, 3: { dmg: 0 } },
+    xiaoqing: { 1: { dash: 150, dir: "f", ctrl: 1, dmg: 388 }, 2: { dmg: 1419 }, 3: { dash: 150, dir: "f", ctrl: 1, dmg: 930 } },
+    florentino: { 1: { ctrl: 1, dmg: 437 }, 2: { dash: 150, dir: "f", slow: 1, dmg: 923 }, 3: { dash: 150, dir: "f", dmg: 0 } },
+    bull: { 1: { dash: 150, dir: "f", ctrl: 1, evade: 1, dmg: 184 }, 2: { slow: 1, evade: 1, dmg: 567 }, 3: { dash: 120, dir: "f", evade: 1, dmg: 0 } },
+    xuanying: { 1: { dash: 150, dir: "f", ctrl: 1, def: 1, dmg: 562 }, 2: { dash: 150, dir: "f", dmg: 0 }, 3: { slow: 1, def: 1, dmg: 648 } },
+    su: { 1: { dmg: 0 }, 2: { slow: 1, dmg: 3914 }, 3: { dash: 150, dir: "b", dmg: 446 } },
+    sajia: { 1: { slow: 1, dmg: 612 }, 2: { slow: 1, dmg: 378 }, 3: { dmg: 0 } },
+    darxi: { 1: { dmg: 0 }, 2: { dmg: 589 }, 3: { ctrl: 1, dmg: 0 } },
+    duanyue: { 1: { dmg: 0 }, 2: { dash: 150, dir: "x", evade: 1, def: 1, dmg: 0 }, 3: { ctrl: 1, slow: 1, evade: 1, dmg: 469 } },
+    liexing: { 1: { dmg: 659 }, 2: { slow: 1, dmg: 160 }, 3: { slow: 1, dmg: 0 } },
+    yingren: { 1: { evade: 1, dmg: 0 }, 2: { dash: 360, dir: "f", ctrl: 1, dmg: 431 }, 3: { slow: 1, evade: 1, dmg: 0 } },
+    xinglu: { 1: { dmg: 400 }, 2: { slow: 1, dmg: 600 }, 3: { dmg: 549 } },
+    ligang: { 1: { dmg: 367 }, 2: { ctrl: 1, evade: 1, dmg: 574 }, 3: { evade: 1, dmg: 0 } },
+    zhuxing: { 1: { dash: 90, dir: "f", dmg: 0 }, 2: { def: 1, dmg: 550 }, 3: { evade: 1, dmg: 522 } },
+    kegelus: { 1: { dash: 150, dir: "f", dmg: 196 }, 2: { dmg: 0 }, 3: { evade: 1, dmg: 0 } },
+    moyan: { 1: { dash: 150, dir: "b", dmg: 0 }, 2: { dmg: 432 }, 3: { dmg: 0 } },
+    biluoer: { 1: { dash: 60, dir: "f", dmg: 0 }, 2: { dmg: 385 }, 3: { dash: 184, dir: "f", dmg: 193 } },
+    maga: { 1: { dash: 150, dir: "b", dmg: 14 }, 2: { dmg: 198 }, 3: { evade: 1, dmg: 726 } },
+};   // 技能標記（用程式實測量到的）：dash＝位移距離、dir＝f 往瞄準方向／b 反方向／x 其他、ctrl＝控制（暈眩／沉默／拉扯）、slow＝緩速、evade＝霸體或不可選中、def＝護盾或回血、dmg＝單次傷害
+// 專屬出裝（9 級以上使用）：依英雄的技能傾向（物理／魔法／坦／爆發）手寫，第一個是鞋
+const AI_HERO_BUILDS = {
+    valhein:    ['war_boots', 'saint_sword', 'dragon_bone_sword', 'morning_star', 'hurricane_blades', 'reaper_scythe'],
+    lindis:     ['war_boots', 'dragon_bone_sword', 'morning_star', 'hurricane_blades', 'reaper_scythe', 'saint_sword'],
+    slimz:      ['war_boots', 'saint_sword', 'hurricane_blades', 'dragon_bone_sword', 'morning_star', 'nirvana_blade'],
+    su:         ['war_boots', 'sun_bow', 'saint_sword', 'hurricane_blades', 'reaper_scythe', 'nirvana_blade'],
+    zhuxing:    ['war_boots', 'saint_sword', 'hurricane_blades', 'reaper_scythe', 'king_of_swords', 'nirvana_blade'],   // 逐星沒辦法切坦，不出龍骨劍／晨星
+    moyan:      ['war_boots', 'dragon_bone_sword', 'morning_star', 'saint_sword', 'hurricane_blades', 'reaper_scythe'],
+    nakroth:    ['hermes_select', 'piercing_spear', 'omni_arms', 'saint_sword', 'king_of_swords', 'blessing_shield'],
+    quillen:    ['war_boots', 'saint_sword', 'hurricane_blades', 'omni_arms', 'king_of_swords', 'thorn_armor'],
+    butterfly:  ['gilded_greaves', 'steel_lance', 'saint_sword', 'king_of_swords', 'piercing_spear', 'blessing_shield'],
+    yingren:    ['flashy_boots', 'soul_blade', 'omni_arms', 'saint_sword', 'king_of_swords', 'nirvana_blade'],
+    ligang:     ['magic_boots', 'devil_smile', 'lich_crown', 'chaos_staff', 'sacred_tome', 'sage_domain'],
+    biluoer:    ['war_boots', 'dragon_bone_sword', 'hurricane_blades', 'saint_sword', 'reaper_scythe', 'nirvana_blade'],
+    ryoma:      ['flashy_boots', 'steel_lance', 'soul_blade', 'king_of_swords', 'nirvana_blade', 'blessing_shield'],
+    murad:      ['flashy_boots', 'steel_lance', 'king_of_swords', 'omni_arms', 'saint_sword', 'nirvana_blade'],
+    xiaoqing:   ['sonic_boots', 'soul_blade', 'steel_lance', 'nirvana_blade', 'blessing_shield', 'king_of_swords'],
+    florentino: ['war_boots', 'steel_lance', 'soul_blade', 'king_of_swords', 'nirvana_blade', 'blessing_shield'],
+    xuanying:   ['flashy_boots', 'soul_blade', 'omni_arms', 'king_of_swords', 'nirvana_blade', 'druid_armor'],
+    kegelus:    ['sonic_boots', 'steel_lance', 'soul_blade', 'nirvana_blade', 'thorn_armor', 'king_of_swords'],
+    alice:      ['flashy_boots', 'devil_smile', 'sage_domain', 'soul_book', 'lich_crown', 'frost_orb'],
+    krixi:      ['magic_boots', 'burst_staff', 'devil_smile', 'lich_crown', 'chaos_staff', 'sacred_tome'],
+    liliana:    ['flashy_boots', 'devil_smile', 'sage_domain', 'lich_crown', 'chaos_staff', 'sacred_tome'],
+    raz:        ['flashy_boots', 'soul_book', 'devil_smile', 'frost_orb', 'druid_armor', 'sage_domain'],
+    maga:       ['magic_boots', 'burst_staff', 'chaos_staff', 'lich_crown', 'sacred_tome', 'devil_smile'],
+    sajia:      ['flashy_boots', 'devil_smile', 'soul_book', 'sage_domain', 'lich_crown', 'sacred_tome'],
+    darxi:      ['flashy_boots', 'curse_blade', 'sage_domain', 'soul_book', 'lich_crown', 'frost_orb'],
+    liexing:    ['flashy_boots', 'devil_smile', 'sage_domain', 'soul_book', 'twilight_blade', 'sacred_tome'],
+    xinglu:     ['magic_boots', 'sage_domain', 'devil_smile', 'chaos_staff', 'lich_crown', 'sacred_tome'],
+    tarra:      ['sonic_boots', 'fire_armor', 'thorn_armor', 'blessing_shield', 'longevity_talisman', 'aegis_shield'],
+    bull:       ['sonic_boots', 'thorn_armor', 'fire_armor', 'aegis_shield', 'rock_shield', 'blessing_shield'],
+    duanyue:    ['flashy_boots', 'blessing_shield', 'aegis_shield', 'druid_armor', 'fairy_pendant', 'longevity_talisman']
+};
 let matchAiLevel = 3, selectedAiLevel = 3;
+AI_LEVELS.forEach((p, i) => { if (p) { p.smart = i >= 7; p.dashDodge = i >= 8; p.specBuild = i >= 9; p.blink = i >= 10; p.team = i >= 10; p.emergency = i >= 8; } });
+function aiSmartOrder(h, tags, tgt, prof) {   // 7 級以上的技能順序：控制 → 爆發，被控制的目標優先打爆發，大招留給斬殺／團戰
+    const hpR = h.hp / h.maxHp, tHp = tgt.hp / (tgt.maxHp || 1), stunned = !!tgt.isStunned, sc = {};
+    [1, 2, 3].forEach(sid => {
+        const t = tags[sid] || {}; let v = (t.dmg || 0) / 40;
+        if (t.ctrl) v += stunned ? 5 : 40;
+        if (stunned && (t.dmg || 0) >= 300) v += 40;
+        if (t.slow) v += 6;
+        if (t.def) v += hpR < 0.6 ? 30 : -25;
+        if (t.dash && !t.ctrl && (t.dmg || 0) < 250) v -= 60;   // 純位移技不是輸出，留給進場／逃跑／躲招
+        if (sid === 3) v += tHp < 0.45 ? 45 : -15;
+        sc[sid] = v + Math.random() * 3;
+    });
+    return [1, 2, 3].sort((a, b) => sc[b] - sc[a]);
+}
+function aiPickDashSkill(h, allowUlt) {   // 找一個冷卻好、能自由指定方向的位移技
+    const tags = AI_SKILL_TAGS[h.heroKey] || {}; let best = null;
+    [1, 2, 3].forEach(sid => {
+        const t = tags[sid]; if (!t || !t.dash || (t.dir !== 'f' && t.dir !== 'b') || t.dash < 90) return;
+        if (sid === 3 && !allowUlt) return;
+        if (!h.aiLvls[sid] || h.aiCds[sid] > 0 || h.isSilenced || h.isStunned || h.isCastingAction) return;
+        if (!best || t.dash > best.t.dash) best = { sid: sid, t: t };
+    });
+    return best;
+}
+function aiBlink(h, dx, dy) {   // AI 的挑戰者技能：順移 150
+    const c = clampPosition(h.x + dx * 150, h.y + dy * 150, h.radius);
+    h.startDash(c.x, c.y, 55); h.aiBlinkCd = 45;
+    damageTexts.push({ x: h.x, y: h.y - 45, value: '順移', color: '#7dd3fc', life: 0.8 });
+}
+function aiCastDash(h, ds, dx, dy) {   // 朝想要的方向位移（反向位移技要把方向反過來傳）
+    const sg = ds.t.dir === 'f' ? 1 : -1;
+    h.rotation = Math.atan2(dy, dx);
+    castSkillAs(h, h.aiCds, h.aiLvls, ds.sid, dx * sg, dy * sg, 150, null);
+    h.aiSkillCooldownTimer = 20;
+}
+
 function rankToAiLevel(info) {   // 段位 → AI 等級
     if (info.legend) return (info.stars >= 50) ? 12 : 11;
     const id = info.id;
@@ -5838,13 +6015,22 @@ function aiNotifyCast(caster, skillId, dx, dy) {   // 有人放技能：在瞄�
         const sg = Math.sign(side) || (Math.random() < 0.5 ? 1 : -1);
         h.aiDodgeAt = Math.max(1, Math.round(prof.react * 0.5));
         h.aiDodgeX = -dy * sg; h.aiDodgeY = dx * sg;
+        h.aiDodgeSkill = null;
+        const ct = ((AI_SKILL_TAGS[caster.heroKey] || {})[skillId]) || {};
+        const threat = ct.ctrl || (ct.dmg || 0) >= 450 || skillId === 3;   // 重要的技能（控制、高傷害、大招）才值得用位移去躲
+        if (prof.dashDodge && threat) {
+            const ds = aiPickDashSkill(h, h.aiLevel >= 10);
+            if (ds) h.aiDodgeSkill = { ds: ds, dx: h.aiDodgeX, dy: h.aiDodgeY };
+            else if (prof.blink && (h.aiBlinkCd || 0) <= 0) h.aiDodgeSkill = { blink: true, dx: h.aiDodgeX, dy: h.aiDodgeY };
+        }
     });
 }
 function aiShuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
 function aiBuildPlanFor(h) {   // 依 AI 等級決定出裝
     const lv = (aiProfOf(h), h.aiLevel), key = lv + ':' + h.heroKey;
     if (h._aiPlanKey === key && h._aiPlan) return h._aiPlan;
-    const base = getAiBuildPlan(h.heroData.role).slice();
+    const profB = AI_LEVELS[h.aiLevel] || AI_LEVELS[3];
+    const base = (profB.specBuild && AI_HERO_BUILDS[h.heroKey]) ? AI_HERO_BUILDS[h.heroKey].slice() : getAiBuildPlan(h.heroData.role).slice();   // 9 級以上用英雄專屬出裝
     let plan = base;
     if (lv <= 2) {   // 1–2 級：幾乎隨機亂買
         const pool = Object.values(ITEM_DB).filter(it => it.category !== 'test' && it.price >= 1800).map(it => it.id);
@@ -5852,14 +6038,14 @@ function aiBuildPlanFor(h) {   // 依 AI 等級決定出裝
     } else if (lv === 3) {   // 3 級：職業套路但順序亂
         plan = [base[0]].concat(aiShuffle(base.slice(1)));
     }
-    if (lv >= 4 && h.heroData.role === 'shooter' && entities.some(e => e instanceof Hero && e.team !== h.team && e.heroData.role === 'tank')) {   // 敵方有坦克：射手先出龍骨劍、晨星（切坦）
+    if (lv >= 4 && h.heroData.role === 'shooter' && h.heroKey !== 'zhuxing' && entities.some(e => e instanceof Hero && e.team !== h.team && e.heroData.role === 'tank')) {   // 敵方有坦克：射手先出龍骨劍、晨星（切坦）
         plan = [plan[0], 'dragon_bone_sword', 'morning_star'].concat(plan.filter((id, i) => i > 0 && id !== 'dragon_bone_sword' && id !== 'morning_star')).slice(0, 6);
     } else if (lv >= 7 && h.heroData.role !== 'tank') {   // 7 級以上：看敵方陣容，把後面幾格換成針對裝
         const foes = entities.filter(e => e instanceof Hero && e.team !== h.team);
         const mag = foes.filter(f => f.heroData.role === 'mage').length, phys = foes.length - mag;
         const antiPhys = ['fire_armor', 'blessing_shield', 'nirvana_blade'], antiMag = ['druid_armor', 'fairy_pendant', 'blessing_shield'];
         const picks = mag > phys ? antiMag : (phys > mag ? antiPhys : ['blessing_shield', 'aegis_shield', 'fire_armor']);
-        const slots = lv >= 9 ? [5, 4, 3] : (lv === 8 ? [5, 4] : [5]);
+        const slots = profB.specBuild ? (lv >= 11 ? [5, 4] : [5]) : (lv >= 9 ? [5, 4, 3] : (lv === 8 ? [5, 4] : [5]));   // 專屬出裝只換最後 1–2 格，保留核心
         slots.forEach((slot, i) => { if (!plan.includes(picks[i])) plan[slot] = picks[i]; });
     }
     h._aiPlanKey = key; h._aiPlan = plan;
@@ -5893,7 +6079,9 @@ Hero.prototype.aiTryCast = function(target, hero, dist) {
     }
     let cfgs = HERO_DB[this.heroKey].skillConfig || {};
     const prof = aiProfOf(this);
-    const order = prof.order === 'random' ? aiShuffle([1, 2, 3]) : [3, 2, 1];   // 低等級技能亂放，高等級先大招再二技一技
+    const tags = AI_SKILL_TAGS[this.heroKey] || {};
+    let order = prof.order === 'random' ? aiShuffle([1, 2, 3]) : [3, 2, 1];   // 低等級技能亂放，高等級先大招再二技一技
+    if (prof.smart && (hero || target)) order = aiSmartOrder(this, tags, hero || target, prof);   // 7 級以上：依技能用途組連招
     for (let sid of order) {
         if (!this.aiLvls[sid] && !(this.heroKey === 'ligang' && sid === 3)) continue;
         if (this.heroKey === 'ligang' && sid === 3 && (this.lgCharges || 0) <= 0) continue;
@@ -5918,6 +6106,15 @@ Hero.prototype.aiTryCast = function(target, hero, dist) {
         else if (cfg.type === 'position') { ok = d <= range + 30; custom = Math.min(d, range); }
         else if (cfg.type === 'pointing') { ok = d <= range + tgt.radius; pointed = tgt; }
         else ok = d <= Math.min(range, 300);
+        const tg = tags[sid] || {};
+        if (prof.smart) {
+            if (tg.def && (tg.dmg || 0) < 200 && this.hp > this.maxHp * 0.6) continue;   // 護盾／回血技：血量夠就不放
+            const atkR = getAttackRangeOf(this);
+            const engage = tg.dash && tg.dir === 'f' && tgt instanceof Hero && d > atkR * 1.1 && d <= tg.dash + 60 + atkR;   // 進場：位移技接近遠處的敵人
+            const dashOnly = tg.dash && !tg.ctrl && (tg.dmg || 0) < 250;
+            if (dashOnly && !engage) continue;                                // 純位移技只拿來進場／逃跑／躲招
+            if (!ok && engage) { ok = true; custom = undefined; }
+        }
         if (!ok) continue;
         if (cfg.type === 'direction' || cfg.type === 'position') {   // 技能預判：瞄準目標接下來會走到的位置
             const lp = aiLeadPoint(this, tgt, prof), d2 = Math.hypot(lp.x - this.x, lp.y - this.y) || 1;
@@ -5951,7 +6148,18 @@ Hero.prototype.runAi = function(speed, distToFountain) {
         this.aiHot = 5; this.aiHealCd = 30;
         damageTexts.push({ x: this.x, y: this.y - 45, value: '恢復', color: '#69f0ae', life: 0.8 });
     }
-    if ((this.aiDodgeAt || 0) > 0) { this.aiDodgeAt--; if (this.aiDodgeAt <= 0) this.aiDodgeT = 24; }
+    if ((this.aiBlinkCd || 0) > 0) this.aiBlinkCd -= 1 / 60;
+    if ((this.aiEmergCd || 0) > 0) this.aiEmergCd -= 1 / 60;
+    if (this.isFrozenBlock) return;   // 凝霜冰塊中不能行動
+    if ((this.aiDodgeAt || 0) > 0) {
+        this.aiDodgeAt--;
+        if (this.aiDodgeAt <= 0) {
+            const dk = this.aiDodgeSkill; this.aiDodgeSkill = null;
+            if (dk && dk.blink && (this.aiBlinkCd || 0) <= 0 && !this.isStunned) { aiBlink(this, dk.dx, dk.dy); this.aiDodgeT = 0; }
+            else if (dk && dk.ds && this.aiCds[dk.ds.sid] <= 0 && !this.isSilenced && !this.isStunned) { aiCastDash(this, dk.ds, dk.dx, dk.dy); this.aiDodgeT = 0; }   // 強的 AI：用位移技躲招
+            else this.aiDodgeT = 24;
+        }
+    }
     else if ((this.aiDodgeT || 0) > 0) {   // 躲招：往瞄準線外側閃避
         this.aiDodgeT--;
         let cl = clampPosition(this.x + this.aiDodgeX * speed, this.y + this.aiDodgeY * speed, this.radius);
@@ -5963,10 +6171,22 @@ Hero.prototype.runAi = function(speed, distToFountain) {
     let lowEnemy = enemyHeroes.find(e => e.hp < e.maxHp * 0.2 && Math.hypot(e.x - this.x, e.y - this.y) < 900);
     let isSelfLowHp = (this.hp < this.maxHp * prof.retreat);
 
+    if (prof.emergency && gameTimeSeconds >= 900 && (this.aiEmergCd || 0) <= 0 && !this.isReviving && this.hp < this.maxHp * 0.3
+        && enemyHeroes.some(e => Math.hypot(e.x - this.x, e.y - this.y) < 700) && aiNetWorth(this) >= 20000) {   // 殘血、15 分鐘後、總經濟 20000 以上：緊急換裝求生
+        this.aiEmergCd = 90;
+        aiEmergencySwap(this);
+    }
     if (isSelfLowHp && !lowEnemy) this.isRetreatingForHeal = true;
     if (this.hp >= this.maxHp * 0.9) this.isRetreatingForHeal = false;
 
+    if ((this.aiEscapeCd || 0) > 0) this.aiEscapeCd -= 1 / 60;
     if (this.isRetreatingForHeal) {
+        if (prof.dashDodge && (this.aiEscapeCd || 0) <= 0 && !inOwnRoom(this.team, this.x, this.y) && enemyHeroes.some(e => Math.hypot(e.x - this.x, e.y - this.y) < 380)) {   // 8 級以上：撤退時用位移技（或順移）往泉水逃
+            const fp = fountainPos(this.team), ang = Math.atan2(fp.y - this.y, fp.x - this.x), ex = Math.cos(ang), ey = Math.sin(ang);
+            const ds = aiPickDashSkill(this, true);
+            if (ds) { aiCastDash(this, ds, ex, ey); this.aiEscapeCd = 4; }
+            else if (prof.blink && (this.aiBlinkCd || 0) <= 0) { aiBlink(this, ex, ey); this.aiEscapeCd = 4; }
+        }
         if (!inOwnRoom(this.team, this.x, this.y)) {
             let angleToFountain = Math.atan2(fountainPos(this.team).y - this.y, fountainPos(this.team).x - this.x);
             let clamped = clampPosition(this.x + Math.cos(angleToFountain) * (speed * 1.0), this.y + Math.sin(angleToFountain) * (speed * 1.0), this.radius);
@@ -6024,6 +6244,14 @@ Hero.prototype.runAi = function(speed, distToFountain) {
         });
         if (best) { nearestEnemy = best; minDist = Math.hypot(best.x - this.x, best.y - this.y); }
     }
+    if (prof.team && this.heroData.role === 'tank' && enemyHeroes.length) {   // 10 級以上的坦克：優先壓制逼近我方射手的敵人
+        const shooter = entities.find(a => a instanceof Hero && a.alive && a.team === this.team && a !== this && a.heroData.role === 'shooter');
+        if (shooter) {
+            let best = null, bd = 500;
+            enemyHeroes.forEach(e => { const d = Math.hypot(e.x - shooter.x, e.y - shooter.y); if (d < bd) { bd = d; best = e; } });
+            if (best) { nearestEnemy = best; minDist = Math.hypot(best.x - this.x, best.y - this.y); }
+        }
+    }
 
     if (nearestEnemy instanceof Building && (nearestEnemy.type === 'tower' || nearestEnemy.type === 'core')
         && !entities.some(m => m.alive && m.team === this.team && m instanceof Minion && Math.hypot(m.x - nearestEnemy.x, m.y - nearestEnemy.y) <= (nearestEnemy.attackRange || 300) + 40)
@@ -6052,8 +6280,15 @@ Hero.prototype.runAi = function(speed, distToFountain) {
                 this.x = cl.x; this.y = cl.y;
             }
         } else {
-            let clamped = clampPosition(this.x + dirX * (speed * 1.0) + (Math.random() - 0.5) * 1.5, this.y + dirY * (speed * 1.0) + (Math.random() - 0.5) * 1.5, this.radius);
-            this.x = clamped.x; this.y = clamped.y;
+            let hold = false;
+            if (prof.team && this.heroData.role === 'shooter' && nearestEnemy instanceof Hero) {   // 10 級以上的射手：等坦克／戰士先上，不衝在最前面
+                const front = entities.find(a => a instanceof Hero && a.alive && a.team === this.team && a !== this && (a.heroData.role === 'tank' || a.heroData.role === 'warrior') && Math.hypot(a.x - this.x, a.y - this.y) < 800);
+                if (front && Math.hypot(front.x - nearestEnemy.x, front.y - nearestEnemy.y) > minDist - 40) hold = true;
+            }
+            if (!hold) {
+                let clamped = clampPosition(this.x + dirX * (speed * 1.0) + (Math.random() - 0.5) * 1.5, this.y + dirY * (speed * 1.0) + (Math.random() - 0.5) * 1.5, this.radius);
+                this.x = clamped.x; this.y = clamped.y;
+            }
         }
     }
 };
@@ -6443,7 +6678,7 @@ function zxCastS2(h, dx, dy, pAtk) {
         }
     } else {      // ===== 第二階段 =====
         if (z.far) {   // 追月箭：三支追蹤箭（每擊中一個單位，該技能冷卻 -1 秒，每支箭最多一次）
-            let base = (180 + (lv - 1) * 25 + pAtk * 0.5) * z.sb, marked = new Set();
+            let base = (150 + (lv - 1) * 25 + pAtk * 0.4) * z.sb, marked = new Set();
             h.zx2 = null; cds[2] = zxFullCd(h, 2);
             [-0.2, 0, 0.2].forEach(ang => {
                 let c = Math.cos(ang), s = Math.sin(ang);
@@ -8473,7 +8708,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
                     }
                 });
                 if (n > 0) {
-                    player.hp = Math.min(player.maxHp, player.hp + n * 0.05 * player.maxHp * healMult(player));
+                    player.hp = Math.min(player.maxHp, player.hp + n * 0.02 * player.maxHp * healMult(player));
                     xyGain(player, 20 * n);
                 }
             }, 400);
@@ -8501,7 +8736,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
             let off = (Math.random() - 0.5) * width;
             let vx = dirX * range + (-dirY) * off, vy = dirY * range + dirX * off;
             let vl = Math.hypot(vx, vy) || 1;
-            suFire(player, vx / vl, vy / vl, range, 650 + (sLv - 1) * 130 + pAtkBonus * 1.8, true, false, 0.06);
+            suFire(player, vx / vl, vy / vl, range, 600 + (sLv - 1) * 130 + pAtkBonus * 1.7, true, false, 0.06);
             player.attackLockTimer = Math.max(player.attackLockTimer, 24);   // 0.4 秒硬直
             player.rotation = Math.atan2(dirY, dirX);
         } else if (skillId === 3) {
@@ -9839,7 +10074,7 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
                 return { x: dirX, y: dirY };
             };
             const burst = (n) => {
-                let r = n < 3 ? 120 : 240;
+                let r = 120;   // 牛魔王大招：最後一段範圍 240 → 120
                 let dmg = n < 3 ? (200 + (sLv - 1) * 100) : (600 + (sLv - 1) * 100);
                 skillEffects.push({ x: player.x, y: player.y, life: 0.4, size: r, color: 'rgba(239, 68, 68, 0.55)', team: player.team });
                 entities.forEach(e => {
