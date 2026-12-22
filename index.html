@@ -371,6 +371,8 @@
         .mode-pick-btn { padding: 12px 14px; text-align: center; font-weight: 900; font-size: 1rem; color: #e2e8f0; background: rgba(15,23,42,0.85); border: 1.5px solid #64748b; border-radius: 8px; cursor: pointer; }
         .test-pick-info { display: none; color: #e2e8f0; font-size: 0.9rem; line-height: 1.7; background: rgba(15,23,42,0.7); border: 1px solid #22c55e; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
         .test-pick .test-pick-info { display: block; }
+        .test-pick-btns { display: none; }
+        .test-pick .test-pick-btns { display: block; }
         .test-pick .ai-diff-box, .test-pick .team-slot, .test-pick .challenger-slot { display: none !important; }
         .test-pick .ai-diff-box.ai-lv-box { display: block !important; }
         .pick-hero-thumb.taken { opacity: 0.3; pointer-events: none; }
@@ -436,6 +438,8 @@
         .roster-top { height: 12px; width: 38px; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 900; color: #ff6b6b; text-shadow: 0 0 3px #000; }
         .roster-hp { width: 38px; height: 6px; background: rgba(0,0,0,0.7); border: 1px solid #000; border-radius: 2px; overflow: hidden; }
         .roster-hp > div { height: 100%; background: #22c55e; }
+        .roster-chal { font-size: 0.6rem; font-weight: 900; line-height: 1; margin-top: 1px; color: #7dd3fc; text-shadow: 0 0 3px #000; white-space: nowrap; }
+        .roster-chal.cd { color: #fca5a5; }
         .roster-face { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 900; color: #fff; border: 2px solid #38bdf8; background: #0e4a66; margin-top: 1px; }
         .roster-item.enemy .roster-face { border-color: #f87171; background: #6b1d1d; }
         .roster-item.dead .roster-face { filter: grayscale(1); opacity: 0.7; }
@@ -709,6 +713,10 @@
 
             <div class="pick-right-sidebar">
                 <div class="test-pick-info" id="test-pick-info"></div>
+                <div class="test-pick-btns" id="test-pick-btns">
+                    <button class="pick-confirm-btn" id="btn-test-random" style="margin-bottom:6px; background:linear-gradient(180deg,#16a34a,#15803d);">🎲 隨機選這一位</button>
+                    <button class="pick-confirm-btn" id="btn-test-random-all" style="margin-bottom:8px; background:linear-gradient(180deg,#0ea5e9,#0369a1);">🎲 全部隨機（雙方）</button>
+                </div>
                 <div class="ai-diff-box">
                     <div class="ai-diff-title">🎮 遊戲模式</div>
                     <div class="ai-diff-grid" id="mode-grid" style="grid-template-columns: repeat(2, 1fr);">
@@ -1069,6 +1077,16 @@ window.addEventListener('DOMContentLoaded', () => {
     bindClick('btn-bp-confirm', () => bpConfirmSelection());
     bindClick('bp-challenger-slot', () => openChallengerModal());
     bindClick('btn-confirm-hero', () => { if (testPick) testPickConfirm(); else confirmStartGame(); });
+    bindClick('btn-test-random', () => { if (!testPick) return; const free = Object.keys(HERO_DB).filter(k => !testPickTaken().has(k)); if (!free.length) return; selectedHeroKey = free[Math.floor(Math.random() * free.length)]; testPickConfirm(); });
+    bindClick('btn-test-random-all', () => {
+        if (!testPick) return;
+        const n = testPick.mode === '3v3' ? 3 : 1;
+        const free = Object.keys(HERO_DB).filter(k => !testPickTaken().has(k));
+        for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [free[i], free[j]] = [free[j], free[i]]; }
+        while (testPick.blue.length < n) testPick.blue.push(free.pop());
+        while (testPick.red.length < n) testPick.red.push(free.pop());
+        testMode = true; confirmStartGame();
+    });
     bindClick('btn-pick-back', () => backToMenuFromPick());
 bindClick('btn-settings', () => setSettingsOpen(true));
 bindClick('btn-settings-close', () => setSettingsOpen(false));
@@ -3091,9 +3109,9 @@ function confirmStartGame() {
         if (rankedMode && rankedLineup) {
             pool = [...rankedLineup.blue, ...rankedLineup.red];   // 排位賽：沿用 BP 結果，不再隨機
         } else {
-            pool = Object.keys(HERO_DB).filter(k => k !== selectedHeroKey);
-            for (let i = pool.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-            pool.unshift(selectedHeroKey);
+            const allKeys = Object.keys(HERO_DB);
+            const shuf = a => { for (let i = a.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+            pool = [selectedHeroKey, ...shuf(allKeys.filter(k => k !== selectedHeroKey)).slice(0, 2), ...shuf(allKeys.slice()).slice(0, 3)];   // 一般場：雙方可以有一樣的角色（同隊不重複；排位賽不變）
         }
         blueCore = new Building(450, MAP_SIZE - 450, 'blue', 'core');
         redCore = new Building(MAP_SIZE - 450, 450, 'red', 'core');
@@ -3134,7 +3152,7 @@ function confirmStartGame() {
         entities.push(blueCore, redCore, blueTower, redTower, blueTower2, redTower2, player, ...aiHeroes);
         }
     } else {
-        let keys = Object.keys(HERO_DB).filter(k => k !== selectedHeroKey);
+        let keys = Object.keys(HERO_DB);   // 一般場 1v1：對手也可能和你同一隻英雄
         randomAiKey = keys[Math.floor(Math.random() * keys.length)];
 
         blueCore = new Building(450, MAP_SIZE - 450, 'blue', 'core');
@@ -5939,7 +5957,7 @@ function aiPickDashSkill(h, allowUlt) {   // 找一個冷卻好、能自由指�
 }
 function aiBlink(h, dx, dy) {   // AI 的挑戰者技能：順移 150
     const c = clampPosition(h.x + dx * 150, h.y + dy * 150, h.radius);
-    h.startDash(c.x, c.y, 55); h.aiBlinkCd = 45;
+    h.startDash(c.x, c.y, 55); h.aiBlinkCd = CHALLENGERS.blink.cd;   // 和玩家的瞬移同一個冷卻
     damageTexts.push({ x: h.x, y: h.y - 45, value: '順移', color: '#7dd3fc', life: 0.8 });
 }
 function aiCastDash(h, ds, dx, dy) {   // 朝想要的方向位移（反向位移技要把方向反過來傳）
@@ -6032,7 +6050,11 @@ function aiNotifyCast(caster, skillId, dx, dy) {   // 有人放技能：在瞄�
 }
 function aiShuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
 function aiBuildPlanFor(h) {   // 依 AI 等級決定出裝
-    const lv = (aiProfOf(h), h.aiLevel), key = lv + ':' + h.heroKey;
+    const lv = (aiProfOf(h), h.aiLevel);
+    const foesAll = entities.filter(e => e instanceof Hero && e.team !== h.team);
+    const AI_MAGIC_HEROES = ['alice', 'krixi', 'liliana', 'raz', 'maga', 'sajia', 'darxi', 'liexing', 'xinglu', 'ligang'];   // 主要輸出是魔法傷害的英雄
+    const magFoes = foesAll.filter(f => AI_MAGIC_HEROES.includes(f.heroKey)).length;
+    const key = lv + ':' + h.heroKey + ':' + foesAll.length + ':' + magFoes;   // 敵方陣容變了（例如剛生成完）就要重算
     if (h._aiPlanKey === key && h._aiPlan) return h._aiPlan;
     const profB = AI_LEVELS[h.aiLevel] || AI_LEVELS[3];
     const base = (profB.specBuild && AI_HERO_BUILDS[h.heroKey]) ? AI_HERO_BUILDS[h.heroKey].slice() : getAiBuildPlan(h.heroData.role).slice();   // 9 級以上用英雄專屬出裝
@@ -6042,6 +6064,13 @@ function aiBuildPlanFor(h) {   // 依 AI 等級決定出裝
         plan = aiShuffle(pool).slice(0, 6);
     } else if (lv === 3) {   // 3 級：職業套路但順序亂
         plan = [base[0]].concat(aiShuffle(base.slice(1)));
+    }
+    if (lv >= 4 && h.heroData.role === 'tank' && foesAll.length) {   // 坦克：依敵方陣容的傷害類型選物防／魔防裝
+        const share = magFoes / foesAll.length;
+        const physPlan = ['sonic_boots', 'thorn_armor', 'fire_armor', 'blessing_shield', 'aegis_shield', 'longevity_talisman'];
+        const magPlan = ['gilded_greaves', 'druid_armor', 'fairy_pendant', 'blessing_shield', 'aegis_shield', 'longevity_talisman'];
+        const mixPlan = [share >= 0.5 ? 'gilded_greaves' : 'sonic_boots', 'blessing_shield', 'fire_armor', 'druid_armor', 'thorn_armor', 'longevity_talisman'];
+        plan = share >= 0.6 ? magPlan : (share <= 0.34 ? physPlan : mixPlan);
     }
     if (lv >= 4 && h.heroData.role === 'shooter' && h.heroKey !== 'zhuxing' && entities.some(e => e instanceof Hero && e.team !== h.team && e.heroData.role === 'tank')) {   // 敵方有坦克：射手先出龍骨劍、晨星（切坦）
         plan = [plan[0], 'dragon_bone_sword', 'morning_star'].concat(plan.filter((id, i) => i > 0 && id !== 'dragon_bone_sword' && id !== 'morning_star')).slice(0, 6);
@@ -6187,11 +6216,11 @@ Hero.prototype.runAi = function(speed, distToFountain) {
 
     if ((this.aiEscapeCd || 0) > 0) this.aiEscapeCd -= 1 / 60;
     if (this.isRetreatingForHeal) {
-        if (prof.dashDodge && (this.aiEscapeCd || 0) <= 0 && !inOwnRoom(this.team, this.x, this.y) && enemyHeroes.some(e => Math.hypot(e.x - this.x, e.y - this.y) < 380)) {   // 8 級以上：撤退時用位移技（或順移）往泉水逃
+        if ((prof.dashDodge || this.aiLevel >= 4) && (this.aiEscapeCd || 0) <= 0 && !inOwnRoom(this.team, this.x, this.y) && enemyHeroes.some(e => Math.hypot(e.x - this.x, e.y - this.y) < 380)) {   // 8 級以上：撤退時用位移技（或順移）往泉水逃
             const fp = fountainPos(this.team), ang = Math.atan2(fp.y - this.y, fp.x - this.x), ex = Math.cos(ang), ey = Math.sin(ang);
-            const ds = aiPickDashSkill(this, true);
+            const ds = prof.dashDodge ? aiPickDashSkill(this, true) : null;
             if (ds) { aiCastDash(this, ds, ex, ey); this.aiEscapeCd = 4; }
-            else if (prof.blink && (this.aiBlinkCd || 0) <= 0) { aiBlink(this, ex, ey); this.aiEscapeCd = 4; }
+            else if ((this.aiBlinkCd || 0) <= 0) { aiBlink(this, ex, ey); this.aiEscapeCd = 4; }   // 4 級以上：殘血被追時用順移逃跑
         }
         if (!inOwnRoom(this.team, this.x, this.y)) {
             let angleToFountain = Math.atan2(fountainPos(this.team).y - this.y, fountainPos(this.team).x - this.x);
@@ -10666,7 +10695,7 @@ function updateRoster() {
     const list = [];
     heroes.filter(h => h.team === player.team).forEach(h => list.push({ h, ally: true }));
     heroes.filter(h => h.team !== player.team && !h.alive).forEach(h => list.push({ h, ally: false }));
-    const sig = list.map(o => `${o.h.heroKey}:${o.h.alive ? 1 : 0}:${Math.round(o.h.hp / o.h.maxHp * 20)}:${Math.ceil(o.h.respawnRemaining || 0)}`).join('|');
+    const sig = list.map(o => `${o.h.heroKey}:${o.h.alive ? 1 : 0}:${Math.round(o.h.hp / o.h.maxHp * 20)}:${Math.ceil(o.h.respawnRemaining || 0)}:${o.ally ? Math.ceil(o.h.aiBlinkCd || 0) : ''}`).join('|');
     if (sig === rosterSig) return;
     rosterSig = sig;
     box.innerHTML = list.map(o => {
@@ -10677,7 +10706,9 @@ function updateRoster() {
             ? `<div class="roster-hp"><div style="width:${Math.max(0, Math.min(100, h.hp / h.maxHp * 100))}%;"></div></div>`
             : `<div class="roster-top">${rs}</div>`;
         const faceTxt = (dead && o.ally) ? rs : h.heroData.name.slice(0, 2);
-        return `<div class="roster-item ${o.ally ? 'ally' : 'enemy'} ${dead ? 'dead' : ''}">${top}<div class="roster-face">${faceTxt}</div></div>`;
+        const cdv = Math.ceil(h.aiBlinkCd || 0);
+        const chal = o.ally ? `<div class="roster-chal ${cdv > 0 ? 'cd' : ''}">${CHALLENGERS.blink.icon} ${cdv > 0 ? cdv : '✓'}</div>` : '';   // 隊友的挑戰者技能（瞬移）冷卻
+        return `<div class="roster-item ${o.ally ? 'ally' : 'enemy'} ${dead ? 'dead' : ''}">${top}<div class="roster-face">${faceTxt}</div>${chal}</div>`;
     }).join('');
 }
 function drawMinimap() {
