@@ -1081,10 +1081,11 @@ window.addEventListener('DOMContentLoaded', () => {
     bindClick('btn-test-random-all', () => {
         if (!testPick) return;
         const n = testPick.mode === '3v3' ? 3 : 1;
-        const free = Object.keys(HERO_DB).filter(k => !testPickTaken().has(k));
-        for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [free[i], free[j]] = [free[j], free[i]]; }
-        while (testPick.blue.length < n) testPick.blue.push(free.pop());
-        while (testPick.red.length < n) testPick.red.push(free.pop());
+        const shuf = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+        const keys = Object.keys(HERO_DB);
+        const freeBlue = shuf(keys.filter(k => !testPick.blue.includes(k))), freeRed = shuf(keys.filter(k => !testPick.red.includes(k)));   // 兩隊各自抽，可以抽到同一隻
+        while (testPick.blue.length < n) testPick.blue.push(freeBlue.pop());
+        while (testPick.red.length < n) testPick.red.push(freeRed.pop());
         testMode = true; confirmStartGame();
     });
     bindClick('btn-pick-back', () => backToMenuFromPick());
@@ -2678,7 +2679,11 @@ function openTestPick(mode) {
     document.getElementById('pick-screen').classList.remove('hidden');
     updateTestPickUI();
 }
-function testPickTaken() { return new Set(testPick ? testPick.blue.concat(testPick.red) : []); }
+function testPickTaken() {   // 同一隊不能重複選；藍方和紅方可以選同一隻英雄
+    if (!testPick) return new Set();
+    const n = testPick.mode === '3v3' ? 3 : 1;
+    return new Set(testPick.blue.length < n ? testPick.blue : testPick.red);
+}
 function updateTestPickUI() {
     const n = testPick.mode === '3v3' ? 3 : 1;
     const taken = testPickTaken();
@@ -2692,7 +2697,7 @@ function updateTestPickUI() {
     const idx = (testPick.blue.length < n ? testPick.blue.length : testPick.red.length) + 1;
     document.getElementById('btn-confirm-hero').innerText = `確定（${side} ${idx}/${n}）`;
     const names = arr => arr.length ? arr.map(k => HERO_DB[k].name).join('、') : '—';
-    document.getElementById('test-pick-info').innerHTML = `<b style="color:#86efac;">🧪 測試${testPick.mode}（全 AI）</b><br>藍方（${testPick.blue.length}/${n}）：${names(testPick.blue)}<br>紅方（${testPick.red.length}/${n}）：${names(testPick.red)}<br><span style="color:#94a3b8; font-size:0.8rem;">先選藍方，選完換紅方；同一隻英雄不能重複選。</span>`;
+    document.getElementById('test-pick-info').innerHTML = `<b style="color:#86efac;">🧪 測試${testPick.mode}（全 AI）</b><br>藍方（${testPick.blue.length}/${n}）：${names(testPick.blue)}<br>紅方（${testPick.red.length}/${n}）：${names(testPick.red)}<br><span style="color:#94a3b8; font-size:0.8rem;">先選藍方，選完換紅方；同一隊不能重複，雙方可以選同一隻英雄。</span>`;
 }
 function testPickConfirm() {
     const n = testPick.mode === '3v3' ? 3 : 1;
