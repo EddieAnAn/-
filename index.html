@@ -2168,7 +2168,8 @@ let unallocatedPoints = 0;
 const SKILL_MAX_LEVEL_NORMAL = 6;
 const SKILL_MAX_LEVEL_ULT = 3;
 
-let heroSkillStage = {
+function makeHeroSkillStage() {   // 每個陣營各一份技能階段狀態（雙方可以有同一隻英雄）
+    return {
     'lindis': {},
     'slimz': { atks: 0, s2ActiveTimer: 0, ultActiveTimer: 0 },
     'nakroth': { 1: { stage: 1, timer: 0 } },
@@ -2180,6 +2181,11 @@ let heroSkillStage = {
     'xiaoqing': { empStacks: 0, s3Stage2Ready: false, s3Stage2Timer: 0, s3Stage2Cd: 0 },
     'florentino': { oocDashReady: true, flowerDashReady: false, s2Stage: 1, s2WindowTimer: 0, s2LockCd: 0, ultTimer: 0 }
 };
+}
+const _stageByTeam = { blue: makeHeroSkillStage(), red: makeHeroSkillStage() };
+let stageTeam = 'blue';   // 目前正在處理哪一隊的英雄
+function resetHeroSkillStage() { _stageByTeam.blue = makeHeroSkillStage(); _stageByTeam.red = makeHeroSkillStage(); }
+const heroSkillStage = new Proxy({}, { get: (_, k) => _stageByTeam[stageTeam][k], set: (_, k, v) => { _stageByTeam[stageTeam][k] = v; return true; } });
 
 const joystick = document.getElementById('joystick');
 const knob = document.getElementById('joystick-knob');
@@ -3073,18 +3079,7 @@ function confirmStartGame() {
     document.querySelectorAll('[data-shop-cat]').forEach(b => b.classList.toggle('active', b.dataset.shopCat === 'attack'));
     { const tb = document.querySelector('[data-shop-cat="test"]'); if (tb) tb.style.display = rankedMode ? 'none' : ''; }   // 排位賽隱藏「測試」分類
 
-    heroSkillStage = {
-        'lindis': {},
-        'slimz': { atks: 0, s2ActiveTimer: 0, ultActiveTimer: 0 },
-        'nakroth': { 1: { stage: 1, timer: 0 } },
-        'ryoma': { 1: { canSecondCast: false, timer: 0 } },
-        'liliana': { 2: { canSecondCast: false, hitHero: false, foxStage2Ready: false }, foxEnhancedAutoReady: false },
-        'raz': { passiveReady: false, passiveTimer: 0, atkCount: 0 },
-        'murad': { stage1Count: 1, shadowPos: null, stacks: 0, stackTimer: 0, isUnlocked: false, unlockTimer: 0, muradTimerActive: false, muradWindowTimer: 0 },
-        'butterfly': { stacks: 0, markedTarget: null },
-        'xiaoqing': { empStacks: 0, s3Stage2Ready: false, s3Stage2Timer: 0, s3Stage2Cd: 0 },
-        'florentino': { oocDashReady: true, flowerDashReady: false, s2Stage: 1, s2WindowTimer: 0, s2LockCd: 0, ultTimer: 0 }
-    };
+    resetHeroSkillStage();
     settingsOpen = false; { let sm = document.getElementById('settings-modal'); if (sm) sm.classList.add('hidden'); }
     coreExplosion = null; sentinels = []; suBullets = []; xyOrbs = []; foxOrbs = []; sjOrbs = []; sjBolts = []; dxZones = []; viewZoom = 1; entities = []; skillEffects = []; attackEffects = []; damageTexts = []; projectiles = []; afterimages = []; florentFlowers = [];
 
@@ -3363,6 +3358,7 @@ document.querySelectorAll('.skill-btn').forEach(btn => {
             } else {
                 if (skillId === 1) cfg = { type: 'direction', range: 60 };
                 else if (skillId === 2) {
+                    stageTeam = player.team;
                     let st = heroSkillStage['liliana'][2];
                     if (st && st.foxStage2Ready) cfg = { type: 'range', range: 240 };
                     else cfg = { type: 'direction', range: 60 };
@@ -4003,6 +3999,7 @@ class Minion extends Entity {
                     e.butterflyStacks = Math.min(3, e.butterflyStacks + 1);
                 }
                 if (e.heroKey === 'slimz') {
+                    stageTeam = e.team;
                     let st = heroSkillStage['slimz'];
                     if (st && st.ultActiveTimer > 0) {
                         st.ultActiveTimer += 1.5;
@@ -4659,6 +4656,7 @@ class Hero extends Entity {
                 player.butterflyStacks = Math.min(3, player.butterflyStacks + 2);
             }
             if (killerIsPlayer && player.heroKey === 'slimz') {
+                stageTeam = player.team;
                 let st = heroSkillStage['slimz'];
                 if (st && st.ultActiveTimer > 0) {
                     st.ultActiveTimer += 4.0;
@@ -5506,6 +5504,7 @@ Hero.prototype.tickItemTimers = function() {
 };
 
 Hero.prototype.tickBuffTimers = function() {
+    stageTeam = this.team;
     if (this.heroKey === 'bull') {
         if (!this.alive) {
             this.bullRage = 0;
@@ -5635,6 +5634,7 @@ Hero.prototype.tickBuffTimers = function() {
 };
 
 Hero.prototype.update = function() {
+    stageTeam = this.team;
     if (!this.alive && !this.isReviving) {
         this.tickItemTimers();
         this.tickBuffTimers();
@@ -5956,17 +5956,22 @@ function rankToAiLevel(info) {   // 段位 → AI 等級
     if (id <= 12) return 6; if (id <= 15) return 7; if (id <= 18) return 8; if (id <= 21) return 9; return 10;
 }
 const AI_LEVEL_RANK_SAMPLE = ['青銅 II', '白銀 III', '白銀 I', '黃金 III', '黃金 I', '鉑金 IV', '鑽石 V', '鑽石 III', '星耀 V', '星耀 II', '戰場傳說', '璀璨傳說'];   // 待機畫面：AI 等級換算成牌位顯示
-function pickAiLevelForNewHero() {   // 排位賽：雙方 AI 等級都是「我的等級 ±2」；一般場／測試：就是選的等級
-    if (!rankedMode) return matchAiLevel;
-    return Math.max(1, Math.min(12, matchAiLevel + Math.floor(Math.random() * 5) - 2));
+function assignAiRank(h) {   // 排位賽：雙方 AI 的牌位和我最多差 2 個小段位（例如黃金 II ～ 黃金 IV 之間）；一般場／測試：就是選的等級
+    if (rankedMode) {
+        const base = Math.max(0, Math.floor(rankPointsNow() / 500) + Math.floor(Math.random() * 5) - 2);   // 每個小段位 5 顆星 = 500 分
+        h.aiRankPts = base * 500 + 250;
+        h.aiLevel = rankToAiLevel(rankInfo(h.aiRankPts));
+    } else { h.aiLevel = matchAiLevel; }
 }
+function pickAiLevelForNewHero() { const t = {}; assignAiRank(t); return t.aiLevel; }
 function aiProfOf(h) {
-    if (h.aiLevel === undefined) h.aiLevel = pickAiLevelForNewHero();
+    if (h.aiLevel === undefined) assignAiRank(h);
     return AI_LEVELS[h.aiLevel] || AI_LEVELS[3];
 }
 function rankLabelOf(h) {   // 待機畫面的牌位：自己用真實牌位，AI 用等級對應的牌位
     if (h === player && !testMode) { const r = rankInfo(rankPointsNow()); return r.legend ? `${r.name} ★${r.stars}` : r.name; }
     aiProfOf(h);
+    if (h.aiRankPts !== undefined) { const r = rankInfo(h.aiRankPts); return r.legend ? `${r.name} ★${r.stars}` : r.name; }   // 排位賽：AI 的實際牌位
     return AI_LEVEL_RANK_SAMPLE[(h.aiLevel || 3) - 1];
 }
 function suggestedAiLevel() { return rankToAiLevel(rankInfo(Math.max(0, rankPointsNow() - 500))); }   // 一般場預設：你的段位再往下一小級
@@ -6053,6 +6058,7 @@ function aiBuildPlanFor(h) {   // 依 AI 等級決定出裝
 }
 
 Hero.prototype.aiPendingStage = function() {
+    stageTeam = this.team;
     if (this.heroKey === 'ryoma' && heroSkillStage['ryoma'][1].canSecondCast) return 1;
     if (this.heroKey === 'murad' && this.muradTimerActive && (this.muradStage1Count || 1) > 1) return 1;
     if (this.heroKey === 'liliana') { let st = heroSkillStage['liliana'][2]; if (st && st.foxStage2Ready) return 2; }
@@ -6331,6 +6337,7 @@ function getAttackRangeOf(player) {
 }
 
 function getHeroPassiveBarInfo(h) {
+    stageTeam = h.team;
     if (!(h instanceof Hero)) return null;
     if (h.heroKey === 'darxi') { let full = !!(h.dxEnh1 || h.dxEnh2); return { ratio: full ? 1 : (h.dxEnergy || 0) / 10, segments: 10, color: '#a855f7', label: full ? '能量 10/10（強化中）' : `能量 ${h.dxEnergy || 0}/10` }; }
     if (h.heroKey === 'xinglu') return { ratio: (h.xlRes || 0) / 3, segments: 3, color: '#a5b4fc', label: `共鳴 ${h.xlRes || 0}/3` };
@@ -7800,6 +7807,7 @@ function calcAtkFor(p, base, interval) { return calcBasicAttackDamage(p, base, i
 function performAttack() { performAttackAs(player, attackMode); }
 
 function performAttackAs(player, mode = 'normal') {
+    stageTeam = player.team;
     const skillLevels = (player === getHumanPlayer()) ? getHumanSkillLevels() : (player ? player.aiLvls : null);
     if (!player || !player.alive || player.isReviving) return;
     if (player.atkCooldown > 0) return;
@@ -8395,6 +8403,7 @@ function castSkill(skillId, dirX, dirY, customDist, pointedTarget = null) {
 }
 
 function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, customDist, pointedTarget = null) {
+    stageTeam = player.team;
     const isHumanCaster = (player === getHumanPlayer());
     const joystickDir = isHumanCaster ? getHumanJoystick() : { x: dirX, y: dirY };
     const updateSkillUI = isHumanCaster ? uiRefreshSkills : () => {};
@@ -10806,6 +10815,7 @@ function gameLoopCore() {
         if (skillCooldowns[i] > 0) skillCooldowns[i] = Math.max(0, skillCooldowns[i] - 1 / 60);
     }
 
+    for (const _tm of ['blue', 'red']) { stageTeam = _tm;
     if (heroSkillStage['lindis'] && heroSkillStage['lindis'].globalButterfly) {
         let gb = heroSkillStage['lindis'].globalButterfly;
         if (gb.active && gb.timer > 0) {
@@ -10836,6 +10846,7 @@ function gameLoopCore() {
                 if (own && own.heroKey === 'lindis') heroCds(own)[endedType] = baseCd * cdrMult;
             }
         }
+    }
     }
 
     updateSkillUI();
@@ -11337,6 +11348,7 @@ function gameLoopCore() {
         ctx.restore();
     });
 
+    for (const _tm of ['blue', 'red']) { stageTeam = _tm;
     if (heroSkillStage['lindis'] && heroSkillStage['lindis'].globalButterfly) {
         let gb = heroSkillStage['lindis'].globalButterfly;
         if (gb.active && gb.pos) {
@@ -11348,6 +11360,7 @@ function gameLoopCore() {
             ctx.fillText(`🦋 技${gb.type}`, gb.pos.x, gb.pos.y - 16);
             ctx.restore();
         }
+    }
     }
 
     drawCoreExplosion();
