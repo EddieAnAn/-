@@ -12076,8 +12076,18 @@ async function openSettings() {
         if (session) { localStorage.removeItem(SESSION_KEY); location.reload(); } else openLogin();
     };
 }
-function openLogin() {
-    openBox(`<h3>登入／註冊</h3><p><input id="acc-name" placeholder="帳號（2～16 字）"></p><p><input id="acc-pw" type="password" placeholder="密碼（至少 6 碼，勿用常用密碼）" style="width:80%"></p>
+function showWelcome() {   // 新裝置／登出後的登入畫面
+    const w = document.createElement('div'); w.id = 'acc-welcome';
+    w.style.cssText = 'position:fixed;inset:0;z-index:4900;background:#08111f;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;color:#f3c654;';
+    w.innerHTML = '<h2>歡迎</h2>';
+    const css = 'width:220px;font-size:1.1rem;';
+    addBtn(w, '註冊', () => openLogin('/register'), css);
+    addBtn(w, '登入', () => openLogin('/login'), css);
+    addBtn(w, '訪客遊玩（不紀錄）', () => w.remove(), css + 'border-color:#64748b;color:#94a3b8;font-size:.85rem;');
+    document.body.appendChild(w);
+}
+function openLogin(mode) {
+    openBox(`<h3>${mode === '/register' ? '註冊' : mode === '/login' ? '登入' : '登入／註冊'}</h3><p><input id="acc-name" placeholder="帳號（2～16 字）"></p><p><input id="acc-pw" type="password" placeholder="密碼（至少 6 碼，勿用常用密碼）" style="width:80%"></p>
         <button id="acc-in">登入</button> <button id="acc-up">註冊</button><p id="acc-msg" style="color:#f87171"></p>`);
     const go = async path => {
         const msg = document.getElementById('acc-msg');
@@ -12088,11 +12098,12 @@ function openLogin() {
             const j = await api(path, { name: document.getElementById('acc-name').value.trim(), pw: document.getElementById('acc-pw').value, data: legacy });
             session = { name: j.name, token: j.token };
             localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-            applyUser(j.data); document.getElementById('acc-box').remove();
+            applyUser(j.data); document.getElementById('acc-box').remove(); document.getElementById('acc-welcome')?.remove();
         } catch (e) { msg.textContent = e.message; }
     };
     document.getElementById('acc-in').onclick = () => go('/login');
     document.getElementById('acc-up').onclick = () => go('/register');
+    if (mode) document.getElementById(mode === '/login' ? 'acc-up' : 'acc-in').remove();
 }
 function openRankStats() {
     const st = currentUserData.rankStats || { games: 0, wins: 0, heroes: {} };
@@ -12106,6 +12117,7 @@ function addBtn(parent, text, fn, css) {
 }
 addBtn(document.querySelector('.resource-group'), '⚙️ 設定', openSettings);
 addBtn(document.getElementById('rank-screen'), '📊 牌位勝率', openRankStats, 'position:absolute;right:14px;top:50%;z-index:20;');
+if (!session) showWelcome();
 if (API_URL) {
     let cached = null;
     if (session) try { cached = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY + ':' + session.name)); } catch (e) {}
