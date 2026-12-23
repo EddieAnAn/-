@@ -12133,5 +12133,24 @@ if (API_URL) {
     api('/stats').then(j => { globalStats = j.global; }).catch(() => {});
 }
 </script>
+<script>
+// ===== 出錯時：畫面上顯示原因，遊戲繼續跑 =====
+function showError(e) {
+    let box = document.getElementById('err-box');
+    if (!box) {
+        box = document.createElement('div'); box.id = 'err-box';
+        box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:6000;background:#7f1d1d;color:#fff;font-size:12px;padding:8px;border-radius:6px;white-space:pre-wrap;max-height:35vh;overflow:auto;';
+        box.onclick = () => box.remove();
+        document.body.appendChild(box);
+    }
+    box.textContent = '出錯了，請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+}
+window.addEventListener('error', ev => showError(ev.error || ev.message));
+const rawLoop = gameLoop;
+gameLoop = function () {
+    try { rawLoop(); }
+    catch (e) { ffInner = false; showError(e); gameLoopNext(); }   // 不讓整個遊戲停住
+};
+</script>
 </body>
 </html>
