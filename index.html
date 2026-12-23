@@ -750,7 +750,7 @@
                 <div class="settings-title">設定</div>
                 <div class="settings-body">遊戲已暫停。<br>按「繼續遊戲」回到戰鬥。</div>
                 <div style="margin: 4px 0 10px;">
-                    <div style="font-size:0.85rem; color:#f3c654; font-weight:bold; margin-bottom:6px;">視野倍率：<span id="view-mul-label">1.0</span> 倍（0.5～5）</div>
+                    <div style="font-size:0.85rem; color:#f3c654; font-weight:bold; margin-bottom:6px;">視野靈敏度：<span id="view-mul-label">1.0</span> 倍（0.5～5）</div>
                     <input type="range" id="view-mul-slider" min="0.5" max="5" step="0.1" value="1" style="width:100%;">
                 </div>
                 <div style="margin: 4px 0 10px;">
@@ -983,7 +983,7 @@ function updateRankedRecordUI() {
     el.innerText = `${info.name}${info.legend ? ' ★' + info.stars : ''}｜戰績 ${r.wins}勝${r.losses}敗`;
 }
 
-function getViewMul() { const v = parseFloat(currentUserData && currentUserData.viewMul); return (v >= 0.5 && v <= 5) ? v : 1; }
+function getViewMul() { const v = parseFloat(currentUserData && currentUserData.viewSens); return (v >= 0.5 && v <= 5) ? v : 1; }
 function refreshViewMulUI() { const sl = document.getElementById('view-mul-slider'), lb = document.getElementById('view-mul-label'); if (sl) sl.value = getViewMul(); if (lb) lb.innerText = getViewMul().toFixed(1); }
 function getAtkPref() { return (currentUserData && currentUserData.atkTargetPref) || 'nearest'; }
 function refreshAtkPrefUI() { document.querySelectorAll('#atk-pref-grid .ai-diff-btn').forEach(b => b.classList.toggle('active', b.dataset.pref === getAtkPref())); }
@@ -1065,7 +1065,7 @@ window.addEventListener('DOMContentLoaded', () => {
     buildHeroSelectGrid();
     document.querySelectorAll('#atk-pref-grid .ai-diff-btn').forEach(b => bindClickElement(b, () => { currentUserData.atkTargetPref = b.dataset.pref; saveUserData(); refreshAtkPrefUI(); }));
     refreshAtkPrefUI();
-    { const sl = document.getElementById('view-mul-slider'); if (sl) sl.addEventListener('input', () => { currentUserData.viewMul = parseFloat(sl.value); saveUserData(); refreshViewMulUI(); }); refreshViewMulUI(); }
+    { const sl = document.getElementById('view-mul-slider'); if (sl) sl.addEventListener('input', () => { currentUserData.viewSens = parseFloat(sl.value); saveUserData(); refreshViewMulUI(); }); refreshViewMulUI(); }
     bindClick('btn-mode-select', () => document.getElementById('mode-modal').classList.remove('hidden'));
     bindClick('btn-mode-close', () => document.getElementById('mode-modal').classList.add('hidden'));
     document.querySelectorAll('.mode-pick-btn').forEach(btn => bindClickElement(btn, () => {
@@ -1254,7 +1254,8 @@ function getRecommendedSubItems(hero, targetItem) {
 function buyItemForHero(hero, itemId) {
     let item = ITEM_DB[itemId];
     if (!item) return false;
-    if (rankedMode && item.category === 'test') return false;   // 排位賽不能買測試裝備
+    if (rankedMode && item.category === 'test') return false;
+    if (item.category === 'test') hero.usedTestItem = true;   // 排位賽不能買測試裝備
 
     if (item.isBoot && itemId !== 'boots') {
         let hasOtherBoot = hero.inventory.some(id => ITEM_DB[id] && ITEM_DB[id].isBoot && id !== 'boots');
@@ -2167,7 +2168,7 @@ const HERO_DB = {
         skillConfig: { 1: { type: 'direction', range: 240, width: 30 }, 2: { type: 'direction', range: 150, width: 40 }, 3: { type: 'direction', range: 150, width: 40 } }
     },
     'aili': {
-        name: '艾里', type: '戰士 / 龍', role: 'warrior', baseHp: 9000, hpGrowth: 340,
+        name: '愛里', type: '戰士 / 龍', role: 'warrior', baseHp: 9000, hpGrowth: 340,
         atk: 260, atkGrowth: 19, atkInterval: 0.5, atkRecovery: 0.3, range: 60,
         skillConfig: { 1: { type: 'direction', range: 240, width: 40 }, 2: { type: 'direction', range: 150, width: 40 }, 3: { type: 'range', range: 150 } }
     },
@@ -2438,8 +2439,14 @@ function bpSmartAi() { const r = rankInfo(rankPointsNow()); return r.legend || r
 function bpTopByPower(pool, n) { return pool.slice().sort((a, b) => heroPower(b) - heroPower(a)).slice(0, n); }
 function bpAiBan(pool) {
     if (!bpSmartAi()) return pool[Math.floor(Math.random() * pool.length)];
-    const top = bpTopByPower(pool, 4);   // 黃金以上：從最強的幾隻裡禁
-    return top[Math.floor(Math.random() * top.length)];
+    const strong = bpTopByPower(Object.keys(HERO_DB), 8);   // 強勢角：強度前 8
+    const banned = [...bpState.bannedSet].filter(k => strong.includes(k)).length;
+    const pick = a => a[Math.floor(Math.random() * a.length)];
+    const top = pool.filter(k => strong.includes(k)), rest = pool.filter(k => !strong.includes(k));
+    if (banned < 2 && top.length) return pick(top);   // 每場最多禁 2 隻強勢角
+    if (!rest.length) return pick(pool);
+    const a = pick(rest), b = pick(rest);
+    return Math.random() < 0.5 ? a : (heroPower(a) >= heroPower(b) ? a : b);   // 半隨機
 }
 function bpAiChoose(seat, pool) {
     if (!bpSmartAi()) return pool[Math.floor(Math.random() * pool.length)];   // 黃金以下：盲選   // AI 選角看陣容：敵方有坦克 → 選能切坦的射手；敵方沒有能切坦的射手 → 出坦克
@@ -2448,29 +2455,28 @@ function bpAiChoose(seat, pool) {
     const enemy = keysOf(other, null), ally = keysOf(seat.side, seat);
     const role = k => (HERO_DB[k] || {}).role;
     const isBuster = k => role(k) === 'shooter' && k !== 'zhuxing';   // 逐星沒辦法切坦（不算切坦射手）
-    const rnd = arr => arr[Math.floor(Math.random() * arr.length)];
-    let cand = [];
-    const needTank = !ally.some(k => role(k) === 'tank'), needShooter = !ally.some(k => role(k) === 'shooter'), needBuster = !ally.some(isBuster);   // 一隊通常有一個坦克、一個射手；切坦用的射手另外算
-    if (enemy.some(k => role(k) === 'tank') && needBuster) {
-        const shooters = pool.filter(k => role(k) === 'shooter');
-        const best = shooters.filter(k => ['lindis', 'moyan', 'haike'].includes(k));   // 有最大生命傷害的射手優先
-        const busters = shooters.filter(isBuster);
-        cand = best.length ? best : (busters.length ? busters : shooters);
-    }
-    if (!cand.length && enemy.length && !enemy.some(isBuster) && needTank) cand = pool.filter(k => role(k) === 'tank');
-    if (!cand.length && (needTank || needShooter)) {   // 補齊一坦一射：兩個都缺時先搶比較強的那個位置
-        const tanks = needTank ? pool.filter(k => role(k) === 'tank') : [], shooters = needShooter ? pool.filter(k => role(k) === 'shooter') : [];
-        const bt = bpTopByPower(tanks, 1)[0], bs = bpTopByPower(shooters, 1)[0];
-        if (bt && bs) cand = [heroPower(bt) >= heroPower(bs) ? bt : bs]; else cand = tanks.concat(shooters);
-    }
-    if (!cand.length && enemy.length) {   // 一坦一射都有了：看對面陣容補最後一隻
-        const mages = enemy.filter(k => role(k) === 'mage').length, assassins = enemy.filter(k => role(k) === 'assassin').length;
-        if (assassins >= 2) cand = pool.filter(k => role(k) === 'warrior' || role(k) === 'tank');   // 對面刺客多：補能扛能反打的
-        else if (mages >= 2) cand = pool.filter(k => role(k) === 'assassin' || role(k) === 'mage');   // 對面法師多：補能快速切進去的
-    }
-    if (!cand.length) cand = bpTopByPower(pool, 3);   // 沒有陣容上的需求：選最強的幾隻之一
-    else { const top = bpTopByPower(cand, 2); cand = top; }   // 符合陣容需求的人選裡，挑強度最高的
-    return rnd(cand);
+    const tags = k => Object.values(AI_SKILL_TAGS[k] || {});
+    const ctrl = k => tags(k).filter(t => t.ctrl).length, dash = k => tags(k).filter(t => t.dash).length;
+    const tankBuster = ['lindis', 'moyan', 'haike', 'florentino', 'liexing', 'su'];   // 打得動坦克的
+    const squishy = k => ['shooter', 'mage'].includes(role(k));
+    const diver = k => role(k) === 'assassin' && dash(k) > 0;
+    const stopper = k => role(k) === 'tank' || ctrl(k) >= 2;   // 能擋刺客／位移角的
+    const counters = (me, foe) =>   // me 克制 foe 的程度
+        (role(foe) === 'tank' || role(foe) === 'warrior' ? (tankBuster.includes(me) ? (role(foe) === 'tank' ? 2 : 1) : 0) : 0)
+        + (squishy(foe) && diver(me) ? 1.5 : 0)
+        + (role(foe) === 'assassin' && stopper(me) ? 1.5 : 0)
+        + (dash(foe) >= 2 && ctrl(me) >= 2 ? 0.5 : 0);
+    const maxPower = Math.max(...pool.map(heroPower)) || 1;
+    const score = k => {
+        let v = heroPower(k) / maxPower * 2;
+        enemy.forEach(f => { v += counters(k, f) - counters(f, k) * 0.7; });   // 多 counter、少被 counter
+        if (role(k) === 'tank') v += ally.some(x => role(x) === 'tank') ? -1.5 : 1;   // 陣容仍盡量一坦一射
+        if (role(k) === 'shooter') v += ally.some(x => role(x) === 'shooter') ? -1.5 : 1;
+        return v;
+    };
+    const top = pool.map(k => ({ k, v: score(k) })).sort((x, y) => y.v - x.v).slice(0, 3);
+    const roll = Math.random();   // 前三名中抽，避免每場都一樣
+    return top[Math.min(top.length - 1, roll < 0.6 ? 0 : roll < 0.85 ? 1 : 2)].k;
 }
 function bpAdvancePick(first) {
     bpTimerClear();
@@ -2757,7 +2763,7 @@ let peekActive = false, freeCamPrev = false;
     });
     peek.addEventListener('pointermove', e => {
         if (!pd || e.pointerId !== pd.id) return;
-        panTestCam(-(e.clientX - pd.x) * 2, -(e.clientY - pd.y) * 2, peek.parentNode.getBoundingClientRect());   // 手指往哪個方向滑，視野就往哪個方向（靈敏度 2 倍）
+        panTestCam(-(e.clientX - pd.x) * 2 * getViewMul(), -(e.clientY - pd.y) * 2 * getViewMul(), peek.parentNode.getBoundingClientRect());   // 手指往哪個方向滑，視野就往哪個方向（靈敏度 2 倍）
         pd.x = e.clientX; pd.y = e.clientY;
     });
     const pend = e => { if (pd && e.pointerId === pd.id) { pd = null; peekActive = false; } };
@@ -2978,6 +2984,8 @@ let resultTab = 'stat';
 function showResultScreen(winnerTeam, reasonText) {
     isRunning = false;
     const win = winnerTeam === 'blue';
+    const heroesNow = entities.filter(e => e instanceof Hero);
+    if (!testMode && !heroesNow.some(h => h.usedTestItem)) recordMatch(heroesNow, winnerTeam, rankedMode);
     if (!testMode) {   // 記錄每隻英雄的勝敗（BP 的 AI 用來修正英雄強度）
         if (!currentUserData.heroStats) currentUserData.heroStats = {};
         entities.filter(e => e instanceof Hero).forEach(h => {
@@ -3772,7 +3780,7 @@ class Entity {
             }
         }
 
-        if (this instanceof Hero && this.heroKey === 'aili' && (this.alCapT || 0) > 0) { dmg = Math.min(dmg, Math.max(0, this.alCapLeft || 0)); this.alCapLeft = Math.max(0, (this.alCapLeft || 0) - dmg); }   // 艾里大招霸體：最多受到最大生命 10% 的傷害
+        if (this instanceof Hero && this.heroKey === 'aili' && (this.alCapT || 0) > 0) { dmg = Math.min(dmg, Math.max(0, this.alCapLeft || 0)); this.alCapLeft = Math.max(0, (this.alCapLeft || 0) - dmg); }   // 愛里大招霸體：最多受到最大生命 10% 的傷害
         if (dmg >= 1) {
             damageTexts.push({ x: this.x + (Math.random() - 0.5) * 22, y: this.y - 32, value: (critHit ? '👑' : '') + Math.floor(dmg),
                 color: type === 'true' ? '#ffffff' : (type === 'magical' ? '#c084fc' : '#facc15'), life: 0.9, auto: true, big: critHit });
@@ -5806,7 +5814,7 @@ Hero.prototype.update = function() {
         this.stepDash();
         return;
     }
-    if (this.haChannel || (this.alRootT || 0) > 0) return;   // 亥犽三技旋轉飛鏢中、艾里大招霸體期間：不能移動
+    if (this.haChannel || (this.alRootT || 0) > 0) return;   // 亥犽三技旋轉飛鏢中、愛里大招霸體期間：不能移動
 
     let speedMult = 1.0 + this.equipBonuses.bootSpeed + (this.equipBonuses.moveSpeedPct || 0);
     if (this.outOfCombatTimer >= 300 && this.equipBonuses.hermesOocSpeed > 0) {
@@ -6366,7 +6374,7 @@ function getAttackRangeOf(player) {
     if (player.heroKey === 'xuanying' && (player.xyEnhType || 0) > 0) attackRange = 240;
     if (player.heroKey === 'duanyue' && player.dyEnh) attackRange = 240;   // 強化普攻為長距離
     if (player.heroKey === 'zhuxing') attackRange = (player.zxStance === 'near') ? 60 : 240;
-    if (player.heroKey === 'aili') attackRange = (player.alEnh || 0) > 0 ? 150 : 60;   // 艾里：有強普時是中距離
+    if (player.heroKey === 'aili') attackRange = (player.alEnh || 0) > 0 ? 150 : 60;   // 愛里：有強普時是中距離
     if (player.heroKey === 'moyan') {   // 魔閻：速射湮滅彈 +20%、大招 ×1.3
         attackRange = 240;
         if (player.moRapid && player.moRapid.mode === 'ann') attackRange *= 1.2;   // 速射湮滅彈：普攻距離 +20%
@@ -6691,7 +6699,7 @@ function zxArrowTick() {
             }
         }
         a.x += a.dx * a.speed; a.y += a.dy * a.speed; a.d += a.speed;
-        skillEffects.push({ x: a.x, y: a.y, life: 0.12, size: 9, color: a.color || 'rgba(186, 230, 253, 0.95)', team: a.team });
+        if (!a.ball) skillEffects.push({ x: a.x, y: a.y, life: 0.12, size: 9, color: a.color || 'rgba(186, 230, 253, 0.95)', team: a.team });
         let stop = false;
         for (const e of entities) {
             if (!e.alive || e.team === a.team || e.isUntargetable || e.suStealth || a.hit.has(e) || e instanceof Building) continue;
@@ -7897,7 +7905,7 @@ function hkCastS1(h, dx, dy) {   // 向指定方向連續丟飛鏢；期間可�
     for (let i = 0; i < n; i++) gameTimeout(() => {
         if (!isRunning || !h.alive) return;
         zxFire(h, { dx: d.x, dy: d.y, speed: 24, range: 240, width: 26, color: 'rgba(251,191,36,0.95)',
-            onHit: (a, e) => { hkDeal(h, e, calcRandomDmg(125 + (lv - 1) * 25 + h.getEffectiveAtk() * 0.2)); return true; } });
+            onHit: (a, e) => { hkDeal(h, e, calcRandomDmg(125 + (lv - 1) * 25 + h.getEffectiveAtk() * 0.2)); return false; } });
     }, i * 150);
     damageTexts.push({ x: h.x, y: h.y - 60, value: `飛鏢 ×${n}`, color: '#fbbf24', life: 0.8 });
 }
@@ -7929,11 +7937,15 @@ function hkTick(h) {
     if (ch) {
         if (h.isStunned) { h.haChannel = null; damageTexts.push({ x: h.x, y: h.y - 60, value: '被打斷', color: '#f87171', life: 0.8 }); return; }
         ch.t += dt;
+        const c = clampPosition(h.x + Math.cos(ch.ang0) * 20 * dt, h.y + Math.sin(ch.ang0) * 20 * dt, h.radius); h.x = c.x; h.y = c.y;   // 每秒往起始方向漂 20
         const interval = 2 / ch.n;
         while (ch.fired < ch.n && ch.t >= ch.fired * interval) {
-            const ang = ch.ang0 + ch.fired * (4 * Math.PI / ch.n);   // 從位移方向開始，2 秒轉兩圈
-            zxFire(h, { dx: Math.cos(ang), dy: Math.sin(ang), speed: 22, range: 240, width: 26, color: 'rgba(251,146,60,0.95)',
-                onHit: (a, e) => { hkDeal(h, e, calcRandomDmg(200 + (ch.lv - 1) * 40 + h.getEffectiveAtk() * 0.25)); return true; } });
+            const volley = new Set();   // 同一波 72 發，每個敵人最多中 1 發
+            for (let k = 0; k < 72; k++) {
+                const ang = ch.ang0 + k * Math.PI / 36;   // 每 5 度一發
+                zxFire(h, { dx: Math.cos(ang), dy: Math.sin(ang), speed: 22, range: 240, width: 26, ball: 5, hit: volley, color: 'rgba(251,146,60,0.95)',
+                    onHit: (a, e) => { hkDeal(h, e, calcRandomDmg(200 + (ch.lv - 1) * 40 + h.getEffectiveAtk() * 0.25)); return false; } });
+            }
             ch.fired++;
         }
         if (ch.t >= 2) h.haChannel = null;
@@ -7949,7 +7961,7 @@ function hkWorldTick() {
     });
 }
 
-// ===== 艾里（龍） =====
+// ===== 愛里（龍） =====
 function alCds(h) { return h.isPlayer ? skillCooldowns : h.aiCds; }
 function alLv(h, id) { return (h.isPlayer ? skillLevels[id] : (h.aiLvls ? h.aiLvls[id] : 1)) || 1; }
 function alFullCd(h, id) {
@@ -7977,7 +7989,7 @@ function alBasicAttack(h, t, raw, pAtk) {
     h.atkCooldown = Math.round(0.5 * mult * 60);
     if ((h.alEnh || 0) > 0) {   // 強普（中距離）：0.1 秒前搖 + 0.2 秒後搖
         h.alEnh--; h.alWind = true; h.attackLockTimer = Math.round(0.3 * 60);
-        gameTimeout(() => { h.alWind = false; if (!isRunning || !h.alive) return; if (t.alive && Math.hypot(t.x - h.x, t.y - h.y) <= 220) alEnhHit(h, t); else h.alEnh = Math.min(2, (h.alEnh || 0) + 1); }, 100);
+        gameTimeout(() => { h.alWind = false; if (!isRunning || !h.alive) return; if (t.alive && Math.hypot(t.x - h.x, t.y - h.y) <= 220) alEnhHit(h, t); else h.alEnh = 1; }, 100);
         return;
     }
     h.attackLockTimer = Math.round(0.3 * mult * 60);
@@ -7985,7 +7997,7 @@ function alBasicAttack(h, t, raw, pAtk) {
     applyEquipmentBasicAttackBonus(h, t, pAtk);
     attackEffects.push({ x: t.x, y: t.y, life: 0.25, radius: 18, color: '#fb923c' });
     h.alHits = (h.alHits || 0) + 1;
-    if (h.alHits >= 3) { h.alHits = 0; h.alEnh = Math.min(2, (h.alEnh || 0) + 1); damageTexts.push({ x: h.x, y: h.y - 60, value: '強普就緒', color: '#fb923c', life: 0.8 }); }   // 每三下普攻獲得一個強普
+    if (h.alHits >= 3) { h.alHits = 0; h.alEnh = 1; damageTexts.push({ x: h.x, y: h.y - 60, value: '強普就緒', color: '#fb923c', life: 0.8 }); }   // 每三下普攻獲得一個強普
     if (h === getHumanPlayer()) updateSkillUI();
 }
 function alCastS1(h, dx, dy) {   // 迴旋鏢：往返路徑上的敵人受傷並被擊飛 0.3 秒，每個敵人只吃一次
@@ -8002,15 +8014,14 @@ function alCastS1(h, dx, dy) {   // 迴旋鏢：往返路徑上的敵人受傷�
         if (e instanceof Hero) alHeroHit(h);
         return false;
     };
-    zxFire(h, { dx: d.x, dy: d.y, speed: 16, range: 240, width: 44, color: 'rgba(251,146,60,0.95)', onHit: onHit,
-        onEnd: (a) => { const bx = h.x - a.x, by = h.y - a.y, L = Math.hypot(bx, by) || 1; zxFire(h, { x: a.x, y: a.y, dx: bx, dy: by, speed: 16, range: L + 20, width: 44, color: 'rgba(251,146,60,0.95)', onHit: onHit }); } });
+    zxFire(h, { dx: d.x, dy: d.y, speed: 12, ball: 22, range: 240, width: 44, color: 'rgba(251,146,60,0.95)', onHit: onHit, });
 }
 function alCastS2(h, dx, dy) {   // 位移 150 並獲得一個強普；有「龍」就不進冷卻並消耗一層
     const cds = alCds(h);
     if (cds[2] > 0) return;
     const d = hkDir(h, dx, dy); h.rotation = Math.atan2(d.y, d.x);
     const c = clampPosition(h.x + d.x * 150, h.y + d.y * 150, h.radius); h.startDash(c.x, c.y, 40);
-    h.alEnh = Math.min(2, (h.alEnh || 0) + 1);
+    h.alEnh = 1;
     if ((h.alDragon || 0) > 0) { h.alDragon--; damageTexts.push({ x: h.x, y: h.y - 60, value: `龍 -1（不進冷卻）`, color: '#fb923c', life: 0.8 }); }
     else cds[2] = alFullCd(h, 2);
 }
@@ -8020,6 +8031,7 @@ function alCastS3(h) {   // 霸體 1 秒（期間不能移動、最多受到最�
     cds[3] = alFullCd(h, 3);
     h.setCC('霸體', 1); h.alCapT = 1; h.alCapLeft = h.maxHp * 0.10; h.alRootT = 1;
     alGainDragon(h, 2);
+    cds[2] = 0;   // 大招：刷新二技能
     const lv = alLv(h, 3), x = h.x, y = h.y;
     skillEffects.push({ x: x, y: y, life: 0.6, size: 150, color: 'rgba(251,146,60,0.35)', team: h.team });
     gameTimeout(() => {
@@ -11340,7 +11352,7 @@ function gameLoopCore() {
     ctx.fillStyle = '#070d14';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    viewZoomTarget = getViewMul();   // 設定裡選的視野倍率
+    viewZoomTarget = 1;   // 設定裡選的視野倍率
     if (player && player.heroKey === 'su' && activeSkillDrag && activeSkillDrag.charge) {
         let rngNow = 200 + 400 * Math.min(1, (performance.now() - activeSkillDrag.startT) / 2000);
         viewZoomTarget = Math.max(0.4, Math.min(1, (canvas.width * 0.5) / (rngNow + 200))) * getViewMul();   // 蓄力時視野拉遠：可看到最大範圍外再多 200
@@ -11673,7 +11685,8 @@ function gameLoopCore() {
         ctx.restore();
     });
 
-    projectiles.forEach(p => {
+    zxArrows.forEach(a => { if (!a.ball) return; ctx.fillStyle = a.color; ctx.beginPath(); ctx.arc(a.x, a.y, a.ball, 0, Math.PI * 2); ctx.fill(); });
+        projectiles.forEach(p => {
         ctx.save();
         ctx.fillStyle = p.isFlorentinoSeed ? '#f472b6' : (p.isKrixiButterfly ? '#f06292' : (p.isSlimzSpear ? '#ff9800' : '#ff5722'));
         ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); ctx.fill();
@@ -11889,6 +11902,119 @@ applyChallengerHud();   // 載入完成後，更新挑戰者技能的圖示與�
     const app = initializeApp(firebaseConfig);
     getAnalytics(app);
   } catch (e) { console.warn('Firebase 初始化失敗（不影響遊戲）', e); }
+</script>
+
+<script>
+// ===== 帳號、牌位勝率、全服勝率 =====
+const API_URL = '';   // ← 部署 worker.js 後把網址貼在這裡（Token 只放在 Worker，不要放在這個檔案）
+const SESSION_KEY = 'aov_session';
+let session = null, globalStats = null, rankedBans = [], pushTimer = null;
+try { session = JSON.parse(localStorage.getItem(SESSION_KEY)); } catch (e) {}
+
+async function api(path, body) {
+    const res = await fetch(API_URL + path, body ? { method: 'POST', body: JSON.stringify(body) } : undefined);
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.error || '伺服器錯誤');
+    return j;
+}
+const localSave = saveUserData;
+saveUserData = function () {
+    if (!API_URL) return localSave();   // 還沒架伺服器：照舊存在本機
+    if (!session) return;               // 訪客：不紀錄
+    localStorage.setItem(LOCAL_STORAGE_KEY + ':' + session.name, JSON.stringify(currentUserData));
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => api('/save', { ...session, data: currentUserData }).catch(() => {}), 1500);
+};
+const guestData = () => ({ userId: 'guest', name: '訪客玩家', avatar: 'P1', isGuest: true, gold: 300 });
+function applyUser(data) {
+    currentUserData = Object.assign(guestData(), data || {}, session ? { name: session.name, isGuest: false } : {});
+    updateUserProfileUI(); updateRankedRecordUI(); refreshViewMulUI(); refreshAtkPrefUI();
+}
+function recordMatch(heroes, winnerTeam, ranked) {
+    if (ranked) {
+        const me = getHumanPlayer(), st = currentUserData.rankStats || (currentUserData.rankStats = { games: 0, wins: 0, heroes: {} });
+        if (me) {
+            const h = st.heroes[me.heroKey] || (st.heroes[me.heroKey] = { games: 0, wins: 0 });
+            const w = me.team === winnerTeam ? 1 : 0;
+            st.games++; st.wins += w; h.games++; h.wins += w; saveUserData();
+        }
+    }
+    if (API_URL && session) api('/match', { ...session, heroes: heroes.map(h => ({ k: h.heroKey, win: h.team === winnerTeam })), bans: ranked ? rankedBans : null })
+        .then(j => { globalStats = j.global; }).catch(() => {});
+}
+const origPickPhase = bpStartPickPhase;
+bpStartPickPhase = function () { rankedBans = [...bpState.bannedSet]; return origPickPhase.apply(this, arguments); };
+const basePower = heroPower;
+heroPower = function (key) {   // AI 優先選全服勝率高的
+    const st = globalStats && globalStats.heroes[key];
+    const bonus = st && st.games ? (st.wins / st.games - 0.5) * 2 * Math.min(1, st.games / 10) : 0;
+    return basePower(key) * (1 + bonus);
+};
+
+const pct = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '-';
+function openBox(html) {
+    let box = document.getElementById('acc-box');
+    if (!box) {
+        box = document.createElement('div'); box.id = 'acc-box';
+        box.style.cssText = 'position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;';
+        document.body.appendChild(box);
+    }
+    box.innerHTML = `<div style="background:#0d1b2e;color:#e2e8f0;border:1px solid #f3c654;border-radius:10px;padding:14px;width:min(92vw,520px);max-height:90vh;overflow:auto;"><div style="text-align:right"><button id="acc-close">✕</button></div>${html}</div>`;
+    document.getElementById('acc-close').onclick = () => box.remove();
+}
+const table = (head, rows) => rows.length
+    ? `<table style="width:100%;text-align:center;font-size:.85rem"><tr>${head.map(t => `<th>${t}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(t => `<td>${t}</td>`).join('')}</tr>`).join('')}</table>`
+    : '<p>還沒有紀錄</p>';
+async function openSettings() {
+    openBox('讀取中…');
+    let note = API_URL ? '' : '尚未設定伺服器';
+    if (API_URL) try { globalStats = (await api('/stats')).global; } catch (e) { note = '全服資料讀取失敗'; }
+    const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
+    const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
+        return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
+    openBox(`<h3>設定</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+        <p style="text-align:center"><button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
+    document.getElementById('acc-auth').onclick = () => {
+        if (session) { localStorage.removeItem(SESSION_KEY); location.reload(); } else openLogin();
+    };
+}
+function openLogin() {
+    openBox(`<h3>登入／註冊</h3><p><input id="acc-name" placeholder="帳號（2～16 字）"></p><p><input id="acc-pw" type="password" placeholder="密碼（至少 6 碼，勿用常用密碼）" style="width:80%"></p>
+        <button id="acc-in">登入</button> <button id="acc-up">註冊</button><p id="acc-msg" style="color:#f87171"></p>`);
+    const go = async path => {
+        const msg = document.getElementById('acc-msg');
+        if (!API_URL) { msg.textContent = '尚未設定伺服器'; return; }
+        try {
+            let legacy = null;
+            if (path === '/register') try { legacy = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY)); } catch (e) {}
+            const j = await api(path, { name: document.getElementById('acc-name').value.trim(), pw: document.getElementById('acc-pw').value, data: legacy });
+            session = { name: j.name, token: j.token };
+            localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+            applyUser(j.data); document.getElementById('acc-box').remove();
+        } catch (e) { msg.textContent = e.message; }
+    };
+    document.getElementById('acc-in').onclick = () => go('/login');
+    document.getElementById('acc-up').onclick = () => go('/register');
+}
+function openRankStats() {
+    const st = currentUserData.rankStats || { games: 0, wins: 0, heroes: {} };
+    const rows = Object.entries(st.heroes).sort((a, b) => b[1].games - a[1].games).map(([k, h]) => [(HERO_DB[k] || {}).name || k, pct(h.wins, h.games), `${pct(h.games, st.games)}（${h.games}）`]);
+    openBox(`<h3>牌位勝率</h3><p>場次 ${st.games}　總勝率 ${pct(st.wins, st.games)}</p>${table(['角色', '勝率', '選用率（場）'], rows)}`);
+}
+function addBtn(parent, text, fn, css) {
+    const b = document.createElement('button'); b.textContent = text;
+    b.style.cssText = 'padding:6px 12px;border-radius:8px;border:1px solid #f3c654;background:#0d1b2e;color:#f3c654;cursor:pointer;' + (css || '');
+    b.onclick = fn; parent.appendChild(b);
+}
+addBtn(document.querySelector('.resource-group'), '⚙️ 設定', openSettings);
+addBtn(document.getElementById('rank-screen'), '📊 牌位勝率', openRankStats, 'position:absolute;right:14px;top:50%;z-index:20;');
+if (API_URL) {
+    let cached = null;
+    if (session) try { cached = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY + ':' + session.name)); } catch (e) {}
+    applyUser(cached);
+    if (session) api('/load', session).then(j => applyUser(j.data)).catch(() => {});
+    api('/stats').then(j => { globalStats = j.global; }).catch(() => {});
+}
 </script>
 </body>
 </html>
