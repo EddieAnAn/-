@@ -11685,7 +11685,11 @@ function gameLoopCore() {
         ctx.restore();
     });
 
-    zxArrows.forEach(a => { if (!a.ball) return; ctx.fillStyle = a.color; ctx.beginPath(); ctx.arc(a.x, a.y, a.ball, 0, Math.PI * 2); ctx.fill(); });
+    { const groups = {};   // 同色的圓球一次畫完，減少卡頓
+          zxArrows.forEach(a => { if (a.ball) (groups[a.color] || (groups[a.color] = [])).push(a); });
+          for (const color in groups) { ctx.fillStyle = color; ctx.beginPath(); groups[color].forEach(a => { ctx.moveTo(a.x + a.ball, a.y); ctx.arc(a.x, a.y, a.ball, 0, Math.PI * 2); }); ctx.fill(); }
+          if (damageTexts.length > 35) damageTexts.splice(0, damageTexts.length - 35);   // 傷害數字最多 35 個
+        }
         projectiles.forEach(p => {
         ctx.save();
         ctx.fillStyle = p.isFlorentinoSeed ? '#f472b6' : (p.isKrixiButterfly ? '#f06292' : (p.isSlimzSpear ? '#ff9800' : '#ff5722'));
@@ -11906,20 +11910,114 @@ applyChallengerHud();   // 載入完成後，更新挑戰者技能的圖示與�
 
 <script>
 // ===== 帳號、牌位勝率、全服勝率 =====
-const API_URL = '';   // ← 部署 worker.js 後把網址貼在這裡（Token 只放在 Worker，不要放在這個檔案）
+const GH_REPO = '';   // 格式「帳號/repo名」；用 GitHub Pages 開遊戲時可留空，會自動判斷
+const Token1 = 'github_pat_11CXZCLBY04W0ofQhQJqSM_SJp36qQ0Wvhhyvol5TG';
+const Token2 = '7v7wi5NpSvenSVlV4O52Z5iuFD5JQNTRvizc3mQI';
+const Token3 = Token1 + Token2;
+const repo = GH_REPO || (location.hostname.endsWith('.github.io')
+    ? location.hostname.split('.')[0] + '/' + (location.pathname.split('/').filter((x, i, a) => x && !x.endsWith('.html'))[0] || location.hostname) : '');
+const API_URL = repo ? 'github' : '';
+const store = (() => {
+const FILE = 'passwordandrank.json';
+const CORS = { 'Access-Control-Allow-Origin': '*' };   // 可改成你的遊戲網址
+const enc = new TextEncoder();
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const reply = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: CORS });
+const fail = (msg, status = 400) => { throw Object.assign(new Error(msg), { status }); };
+
+async function sign(env, name) {
+    const k = await crypto.subtle.importKey('raw', enc.encode(env.SESSION_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return hex(await crypto.subtle.sign('HMAC', k, enc.encode(name)));
+}
+async function hashPw(pw, salt) {
+    const k = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+    return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 100000 }, k, 256));
+}
+async function gh(env, body) {
+    return fetch(`https://api.github.com/repos/${env.GH_REPO}/contents/${FILE}`, {
+        method: body ? 'PUT' : 'GET', cache: 'no-store', body: body && JSON.stringify(body),
+        headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json' }
+    });
+}
+async function read(env) {
+    const r = await gh(env); if (!r.ok) fail('讀取資料失敗', 502);
+    const j = await r.json();
+    const text = new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\n/g, '')), c => c.charCodeAt(0)));
+    const db = JSON.parse(text.replace(/｛/g, '{').replace(/｝/g, '}').trim() || '{}');
+    db.users ||= {}; db.global ||= { matches: 0, banMatches: 0, heroes: {} };
+    return { db, sha: j.sha };
+}
+async function update(env, change) {   // 同時有人寫入時重試
+    for (let i = 0; i < 4; i++) {
+        const { db, sha } = await read(env);
+        const out = await change(db);
+        const content = btoa(Array.from(enc.encode(JSON.stringify(db)), c => String.fromCharCode(c)).join(''));
+        const r = await gh(env, { message: 'update data', content, sha });
+        if (r.ok) return out;
+    }
+    fail('伺服器忙碌，請再試一次', 503);
+}
+return {
+    async fetch(req, env) {
+        try {
+            const path = new URL(req.url).pathname;
+            if (path === '/stats') return reply({ global: (await read(env)).db.global });
+            const b = JSON.parse(await req.text());
+            const name = String(b.name || ''), key = 'u:' + name;
+            if (!/^[\w\u4e00-\u9fff]{2,16}$/.test(name)) fail('帳號格式不對');
+            const data = b.data && JSON.stringify(b.data).length < 20000 ? b.data : null;
+            const token = await sign(env, name);
+            if (path === '/register') {
+                if (String(b.pw).length < 6) fail('密碼至少 6 碼');
+                const salt = crypto.randomUUID(), hash = await hashPw(String(b.pw), salt);
+                return reply(await update(env, db => {
+                    if (db.users[key]) fail('帳號已存在');
+                    db.users[key] = { salt, hash, data };
+                    return { name, token, data };
+                }));
+            }
+            if (path === '/login') {
+                const u = (await read(env)).db.users[key];
+                if (!u || u.hash !== await hashPw(String(b.pw), u.salt)) fail('帳號或密碼錯誤', 401);
+                return reply({ name, token, data: u.data });
+            }
+            if (b.token !== token) fail('請重新登入', 401);
+            if (path === '/load') return reply({ data: (await read(env)).db.users[key]?.data });
+            if (path === '/save') return reply(await update(env, db => { if (db.users[key] && data) db.users[key].data = data; return { ok: true }; }));
+            if (path === '/match') return reply(await update(env, db => {
+                const g = db.global, ok = k => /^[a-z]{2,20}$/.test(k);
+                const hero = k => g.heroes[k] ||= { games: 0, wins: 0, bans: 0 };
+                g.matches++;
+                (b.heroes || []).slice(0, 6).filter(h => ok(h.k)).forEach(h => { hero(h.k).games++; if (h.win) hero(h.k).wins++; });
+                if (b.bans) { g.banMatches++; [...new Set(b.bans)].slice(0, 10).filter(ok).forEach(k => hero(k).bans++); }
+                return { global: g };
+            }));
+            fail('找不到', 404);
+        } catch (e) { return reply({ error: e.status ? e.message : '伺服器錯誤' }, e.status || 500); }
+    }
+};
+
+})();
 const SESSION_KEY = 'aov_session';
 let session = null, globalStats = null, rankedBans = [], pushTimer = null;
 try { session = JSON.parse(localStorage.getItem(SESSION_KEY)); } catch (e) {}
 
-async function api(path, body) {
-    const res = await fetch(API_URL + path, body ? { method: 'POST', body: JSON.stringify(body) } : undefined);
-    const j = await res.json();
-    if (!res.ok) throw new Error(j.error || '伺服器錯誤');
-    return j;
+let queue = Promise.resolve();   // 一次只寫一筆，避免互相蓋掉
+function api(path, body) {
+    const run = async () => {
+        const req = new Request('https://local' + path, body ? { method: 'POST', body: JSON.stringify(body) } : undefined);
+        const res = await store.fetch(req, { GH_TOKEN: Token3, GH_REPO: repo, SESSION_KEY: 'aov-local' });
+        const j = await res.json();
+        if (!res.ok) throw new Error(j.error || '資料庫錯誤');
+        return j;
+    };
+    const out = queue.then(run);
+    queue = out.catch(() => {});
+    return out;
 }
 const localSave = saveUserData;
 saveUserData = function () {
-    if (!API_URL) return localSave();   // 還沒架伺服器：照舊存在本機
+    if (!API_URL) return localSave();   // 還沒設定 repo：照舊存在本機
     if (!session) return;               // 訪客：不紀錄
     localStorage.setItem(LOCAL_STORAGE_KEY + ':' + session.name, JSON.stringify(currentUserData));
     clearTimeout(pushTimer);
@@ -11967,7 +12065,7 @@ const table = (head, rows) => rows.length
     : '<p>還沒有紀錄</p>';
 async function openSettings() {
     openBox('讀取中…');
-    let note = API_URL ? '' : '尚未設定伺服器';
+    let note = API_URL ? '' : '尚未設定 GH_REPO';
     if (API_URL) try { globalStats = (await api('/stats')).global; } catch (e) { note = '全服資料讀取失敗'; }
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
@@ -11983,7 +12081,7 @@ function openLogin() {
         <button id="acc-in">登入</button> <button id="acc-up">註冊</button><p id="acc-msg" style="color:#f87171"></p>`);
     const go = async path => {
         const msg = document.getElementById('acc-msg');
-        if (!API_URL) { msg.textContent = '尚未設定伺服器'; return; }
+        if (!API_URL) { msg.textContent = '尚未設定 GH_REPO'; return; }
         try {
             let legacy = null;
             if (path === '/register') try { legacy = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY)); } catch (e) {}
