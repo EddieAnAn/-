@@ -750,6 +750,10 @@
                 <div class="settings-title">設定</div>
                 <div class="settings-body">遊戲已暫停。<br>按「繼續遊戲」回到戰鬥。</div>
                 <div style="margin: 4px 0 10px;">
+                    <div style="font-size:0.85rem; color:#f3c654; font-weight:bold; margin-bottom:6px;">視野倍率：<span id="view-mul-label">1.0</span> 倍（0.5～5）</div>
+                    <input type="range" id="view-mul-slider" min="0.5" max="5" step="0.1" value="1" style="width:100%;">
+                </div>
+                <div style="margin: 4px 0 10px;">
                     <div style="font-size:0.85rem; color:#f3c654; font-weight:bold; margin-bottom:6px;">普攻優先攻擊的目標</div>
                     <div style="font-size:0.72rem; color:#94a3b8; margin-bottom:6px;">順序固定：敵方英雄 ＞ 小兵 ＞ 防禦塔；同類目標之中依下面選的條件挑</div>
                     <div class="ai-diff-grid" id="atk-pref-grid" style="grid-template-columns: repeat(3, 1fr);">
@@ -979,6 +983,8 @@ function updateRankedRecordUI() {
     el.innerText = `${info.name}${info.legend ? ' ★' + info.stars : ''}｜戰績 ${r.wins}勝${r.losses}敗`;
 }
 
+function getViewMul() { const v = parseFloat(currentUserData && currentUserData.viewMul); return (v >= 0.5 && v <= 5) ? v : 1; }
+function refreshViewMulUI() { const sl = document.getElementById('view-mul-slider'), lb = document.getElementById('view-mul-label'); if (sl) sl.value = getViewMul(); if (lb) lb.innerText = getViewMul().toFixed(1); }
 function getAtkPref() { return (currentUserData && currentUserData.atkTargetPref) || 'nearest'; }
 function refreshAtkPrefUI() { document.querySelectorAll('#atk-pref-grid .ai-diff-btn').forEach(b => b.classList.toggle('active', b.dataset.pref === getAtkPref())); }
 function saveUserData() { localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(currentUserData)); }
@@ -1059,6 +1065,7 @@ window.addEventListener('DOMContentLoaded', () => {
     buildHeroSelectGrid();
     document.querySelectorAll('#atk-pref-grid .ai-diff-btn').forEach(b => bindClickElement(b, () => { currentUserData.atkTargetPref = b.dataset.pref; saveUserData(); refreshAtkPrefUI(); }));
     refreshAtkPrefUI();
+    { const sl = document.getElementById('view-mul-slider'); if (sl) sl.addEventListener('input', () => { currentUserData.viewMul = parseFloat(sl.value); saveUserData(); refreshViewMulUI(); }); refreshViewMulUI(); }
     bindClick('btn-mode-select', () => document.getElementById('mode-modal').classList.remove('hidden'));
     bindClick('btn-mode-close', () => document.getElementById('mode-modal').classList.add('hidden'));
     document.querySelectorAll('.mode-pick-btn').forEach(btn => bindClickElement(btn, () => {
@@ -2154,6 +2161,16 @@ const HERO_DB = {
         atk: 100, atkGrowth: 12, atkInterval: 0.5, atkRecovery: 0.2, range: 120,
         skillConfig: { 1: { type: 'direction', range: 150, width: 60 }, 2: { type: 'range', range: 150 }, 3: { type: 'range', range: 150 } }
     },
+    'haike': {
+        name: '亥犽', type: '射手 / 飛鏢', role: 'shooter', baseHp: 7800, hpGrowth: 285,
+        atk: 120, atkGrowth: 30, atkInterval: 0.3, atkRecovery: 0.1, range: 240,
+        skillConfig: { 1: { type: 'direction', range: 240, width: 30 }, 2: { type: 'direction', range: 150, width: 40 }, 3: { type: 'direction', range: 150, width: 40 } }
+    },
+    'aili': {
+        name: '艾里', type: '戰士 / 龍', role: 'warrior', baseHp: 9000, hpGrowth: 340,
+        atk: 260, atkGrowth: 19, atkInterval: 0.5, atkRecovery: 0.3, range: 60,
+        skillConfig: { 1: { type: 'direction', range: 240, width: 40 }, 2: { type: 'direction', range: 150, width: 40 }, 3: { type: 'range', range: 150 } }
+    },
     'moyan': {
         name: '魔閻', type: '射手 / 魔能彈匣', role: 'shooter', baseHp: 7800, hpGrowth: 285,
         atk: 180, atkGrowth: 13, atkInterval: 0.5, atkRecovery: 0.25, range: 240,
@@ -2436,7 +2453,7 @@ function bpAiChoose(seat, pool) {
     const needTank = !ally.some(k => role(k) === 'tank'), needShooter = !ally.some(k => role(k) === 'shooter'), needBuster = !ally.some(isBuster);   // 一隊通常有一個坦克、一個射手；切坦用的射手另外算
     if (enemy.some(k => role(k) === 'tank') && needBuster) {
         const shooters = pool.filter(k => role(k) === 'shooter');
-        const best = shooters.filter(k => ['lindis', 'moyan'].includes(k));   // 有最大生命傷害的射手優先
+        const best = shooters.filter(k => ['lindis', 'moyan', 'haike'].includes(k));   // 有最大生命傷害的射手優先
         const busters = shooters.filter(isBuster);
         cand = best.length ? best : (busters.length ? busters : shooters);
     }
@@ -3645,7 +3662,8 @@ class Entity {
         if (attackerEntity && attackerEntity !== this) {
             if ((attackerEntity.weakenedT || 0) > 0) dmg *= 0.8;   // 弱化：敵人輸出 -20%（含真實、額外傷害）
             if ((attackerEntity.frenzyT || 0) > 0) dmg *= 1.1;     // 狂熱：+10% 輸出
-            if (attackerEntity.heroKey === 'moyan' && (this.moVulnT || 0) > gameTimeSeconds && this.moVulnBy === attackerEntity) dmg *= 1.1;   // 魔閻二技（湮滅彈）：受到魔閻的傷害 +10%
+            if (attackerEntity.heroKey === 'moyan' && (this.moVulnT || 0) > gameTimeSeconds && this.moVulnBy === attackerEntity) dmg *= 1.1;
+            if (attackerEntity.heroKey === 'haike' && attackerEntity.haNear) dmg *= 1.1;   // 亥犽被動：附近有敵人時額外造成 10% 傷害   // 魔閻二技（湮滅彈）：受到魔閻的傷害 +10%
         }
         if ((this.weakenSelfT || 0) > 0) dmg *= 0.8;               // 弱化：自身減傷 20%
         if (this instanceof Hero) {
@@ -3754,6 +3772,7 @@ class Entity {
             }
         }
 
+        if (this instanceof Hero && this.heroKey === 'aili' && (this.alCapT || 0) > 0) { dmg = Math.min(dmg, Math.max(0, this.alCapLeft || 0)); this.alCapLeft = Math.max(0, (this.alCapLeft || 0) - dmg); }   // 艾里大招霸體：最多受到最大生命 10% 的傷害
         if (dmg >= 1) {
             damageTexts.push({ x: this.x + (Math.random() - 0.5) * 22, y: this.y - 32, value: (critHit ? '👑' : '') + Math.floor(dmg),
                 color: type === 'true' ? '#ffffff' : (type === 'magical' ? '#c084fc' : '#facc15'), life: 0.9, auto: true, big: critHit });
@@ -5787,6 +5806,7 @@ Hero.prototype.update = function() {
         this.stepDash();
         return;
     }
+    if (this.haChannel || (this.alRootT || 0) > 0) return;   // 亥犽三技旋轉飛鏢中、艾里大招霸體期間：不能移動
 
     let speedMult = 1.0 + this.equipBonuses.bootSpeed + (this.equipBonuses.moveSpeedPct || 0);
     if (this.outOfCombatTimer >= 300 && this.equipBonuses.hermesOocSpeed > 0) {
@@ -5804,7 +5824,8 @@ Hero.prototype.update = function() {
     if ((this.healSpeedT || 0) > 0) speedMult += 0.30;   // 治癒：加速 30%
     if ((this.hasteT || 0) > 0) speedMult += 0.40;   // 疾走：跑速 +40%
     if ((this.dxSpeedT || 0) > 0) speedMult += 0.20;     // 達爾西一技：加速 20%
-    if ((this.moSpeedT || 0) > 0) speedMult += 0.10;     // 魔閻大招：切換彈藥 +10% 移速 1 秒
+    if ((this.moSpeedT || 0) > 0) speedMult += 0.10;
+    if (this.heroKey === 'haike' && this.haNear) speedMult += 0.25;     // 亥犽被動：附近有敵人時 +25% 移速     // 魔閻大招：切換彈藥 +10% 移速 1 秒
     if (this.heroKey === 'zhuxing' && this.zxUlt && this.zxUlt.charge) speedMult -= 0.30;
     if (this.heroKey === 'yingren') {   // 新版影刃：低血量加速
         if ((this.yhLowHpSpd || 0) > 0) speedMult += 0.20;
@@ -5870,6 +5891,8 @@ const AI_LEVELS = [null,
     { react: 5,  miss: 0,    lead: 1.2,  dodge: 0.95, retreat: 0.35, focus: 2, kite: true,  heal: 0.45, ult: 0.5, build: 'counter3', order: 'fixed' }
 ];
 const AI_SKILL_TAGS = {
+    haike: { 1: { dmg: 900 }, 2: { dash: 150, dir: "f", dmg: 0 }, 3: { dash: 150, dir: "f", dmg: 2500 } },
+    aili: { 1: { ctrl: 1, dmg: 700 }, 2: { dash: 150, dir: "f", dmg: 350 }, 3: { ctrl: 1, evade: 1, dmg: 560 } },
     valhein: { 1: { dmg: 470 }, 2: { ctrl: 1, dmg: 0 }, 3: { dmg: 456 } },
     nakroth: { 1: { dash: 240, dir: "f", ctrl: 1, dmg: 551 }, 2: { dash: 200, dir: "b", dmg: 0 }, 3: { ctrl: 1, evade: 1, dmg: 355 } },
     ryoma: { 1: { dash: 120, dir: "b", dmg: 392 }, 2: { ctrl: 1, dmg: 999 }, 3: { def: 1, dmg: 1166 } },
@@ -5903,6 +5926,8 @@ const AI_SKILL_TAGS = {
 };   // 技能標記（用程式實測量到的）：dash＝位移距離、dir＝f 往瞄準方向／b 反方向／x 其他、ctrl＝控制（暈眩／沉默／拉扯）、slow＝緩速、evade＝霸體或不可選中、def＝護盾或回血、dmg＝單次傷害
 // 專屬出裝（9 級以上使用）：依英雄的技能傾向（物理／魔法／坦／爆發）手寫，第一個是鞋
 const AI_HERO_BUILDS = {
+    haike:      ['war_boots', 'dragon_bone_sword', 'morning_star', 'hurricane_blades', 'saint_sword', 'reaper_scythe'],
+    aili:       ['sonic_boots', 'soul_blade', 'steel_lance', 'king_of_swords', 'blessing_shield', 'nirvana_blade'],
     valhein:    ['war_boots', 'saint_sword', 'dragon_bone_sword', 'morning_star', 'hurricane_blades', 'reaper_scythe'],
     lindis:     ['war_boots', 'dragon_bone_sword', 'morning_star', 'hurricane_blades', 'reaper_scythe', 'saint_sword'],
     slimz:      ['war_boots', 'saint_sword', 'hurricane_blades', 'dragon_bone_sword', 'morning_star', 'nirvana_blade'],
@@ -6341,6 +6366,7 @@ function getAttackRangeOf(player) {
     if (player.heroKey === 'xuanying' && (player.xyEnhType || 0) > 0) attackRange = 240;
     if (player.heroKey === 'duanyue' && player.dyEnh) attackRange = 240;   // 強化普攻為長距離
     if (player.heroKey === 'zhuxing') attackRange = (player.zxStance === 'near') ? 60 : 240;
+    if (player.heroKey === 'aili') attackRange = (player.alEnh || 0) > 0 ? 150 : 60;   // 艾里：有強普時是中距離
     if (player.heroKey === 'moyan') {   // 魔閻：速射湮滅彈 +20%、大招 ×1.3
         attackRange = 240;
         if (player.moRapid && player.moRapid.mode === 'ann') attackRange *= 1.2;   // 速射湮滅彈：普攻距離 +20%
@@ -6378,6 +6404,11 @@ function getHeroPassiveBarInfo(h) {
     if (h.heroKey === 'ligang') return { ratio: (h.lgCharges || 0) / lgMaxCharges(h), segments: lgMaxCharges(h), color: '#c084fc', label: `大招存能 ${h.lgCharges || 0}/${lgMaxCharges(h)}` };
     if (h.heroKey === 'liexing') return { ratio: (h.lxBeastCount || 0) / 5, segments: 5, color: '#a78bfa', label: `星獸 ${h.lxBeastCount || 0}/5` };
     if (h.heroKey === 'zhuxing') return { ratio: (h.zxString || 0) / 2, segments: 2, color: '#7dd3fc', label: `${h.zxStance === 'near' ? '近月' : '遠月'} · 弦力 ${h.zxString || 0}/2` };
+    if (h.heroKey === 'haike') {
+        const t = h.haLast; const st = (t && t.alive && t.haStacks) ? t.haStacks : 0;
+        return { ratio: st / 5, segments: 5, color: h.haNear ? '#fbbf24' : '#94a3b8', label: `亥 ${st}/5${h.haNear ? ' · 近敵強化' : ''}` };
+    }
+    if (h.heroKey === 'aili') return { ratio: (h.alDragon || 0) / 2, segments: 2, color: '#fb923c', label: `龍 ${h.alDragon || 0}/2 · 強普 ${h.alEnh || 0} · 普攻 ${h.alHits || 0}/3` };
     if (h.heroKey === 'moyan') {
         let ann = h.moAmmo === 'ann';
         if (h.moUlt) return { ratio: (h.moUlt.as || 0) / 5, segments: 5, color: '#e040fb', label: `魔神裁決 · 攻速 +${(h.moUlt.as || 0) * 5}%` };
@@ -7822,6 +7853,194 @@ function moAiTick(h) {   // AI：依目標挑彈藥（目標最大生命高於�
     if (want !== h.moAmmo && (h.moSwitchCd || 0) <= 0) { moSwitchAmmo(h); h.moAiT = 3 + Math.random() * 2; }
 }
 
+// ===== 亥犽（飛鏢射手） =====
+function hkCds(h) { return h.isPlayer ? skillCooldowns : h.aiCds; }
+function hkLv(h, id) { return (h.isPlayer ? skillLevels[id] : (h.aiLvls ? h.aiLvls[id] : 1)) || 1; }
+function hkFullCd(h, id) {
+    const lv = hkLv(h, id), cdr = 1 - (h.equipBonuses.cdr || 0);
+    if (id === 1) return Math.max(1, 7 - (lv - 1) * 0.2) * cdr;
+    if (id === 2) return 8 * cdr;   // 二技冷卻固定 8 秒
+    return Math.max(5, 30 - (lv - 1) * 2) * cdr;
+}
+function hkDarts(h, big) {   // 飛鏢數量隨攻速加成：0～75% ／ ～150% ／ 150% 以上
+    const b = atkSpeedBonusOf(h);
+    if (big) return b <= 0.75 ? 14 : (b <= 1.5 ? 17 : 20);
+    return b <= 0.75 ? 5 : (b <= 1.5 ? 7 : 9);
+}
+function hkOnHit(h, e) {   // 吃得到「普攻特效」：裝備的普攻效果、疊「亥」、滿層後每下追加真實傷害
+    const pAtk = h.getEffectiveAtk();
+    if (e.haDecay) {
+        e.takeDamage(40 + pAtk * 0.1, h.team, 'true', h);
+    } else {
+        e.haStacks = (e.haStacks || 0) + 1; e.haExpire = 6;
+        if (e.haStacks >= 5) { e.haStacks = 5; e.haDecay = true; e.haDecayT = 1; damageTexts.push({ x: e.x, y: e.y - 62, value: '亥 MAX', color: '#fbbf24', life: 0.9 }); }
+    }
+    h.haLast = e;
+    applyEquipmentBasicAttackBonus(h, e, pAtk);
+}
+function hkDeal(h, e, dmg) { e.takeDamage(dmg, h.team, 'physical', h); hkOnHit(h, e); }
+function hkBasicAttack(h, t, raw) {
+    const mult = atkSpeedMultOf(h);
+    h.atkCooldown = Math.round(0.3 * mult * 60); h.attackLockTimer = Math.round(0.1 * mult * 60);
+    hkDeal(h, t, calcRandomDmg(raw));
+    attackEffects.push({ x: t.x, y: t.y, life: 0.25, radius: 18, color: '#fbbf24' });
+    if (h === getHumanPlayer()) updateSkillUI();
+}
+function hkDir(h, dx, dy) { if (!dx && !dy) { dx = Math.cos(h.rotation || 0); dy = Math.sin(h.rotation || 0); } const l = Math.hypot(dx, dy) || 1; return { x: dx / l, y: dy / l }; }
+function hkCastS1(h, dx, dy) {   // 向指定方向連續丟飛鏢；期間可以移動、可以放二技能
+    const cds = hkCds(h);
+    if (cds[1] > 0 || h.haVolley || h.haChannel) return;
+    const d = hkDir(h, dx, dy); h.rotation = Math.atan2(d.y, d.x);
+    cds[1] = hkFullCd(h, 1);
+    const n = hkDarts(h, false), lv = hkLv(h, 1);
+    h.haVolley = true; h.haVolleyUntil = gameTimeSeconds + n * 0.15 + 0.1;
+    for (let i = 0; i < n; i++) gameTimeout(() => {
+        if (!isRunning || !h.alive) return;
+        zxFire(h, { dx: d.x, dy: d.y, speed: 24, range: 240, width: 26, color: 'rgba(251,191,36,0.95)',
+            onHit: (a, e) => { hkDeal(h, e, calcRandomDmg(125 + (lv - 1) * 25 + h.getEffectiveAtk() * 0.2)); return true; } });
+    }, i * 150);
+    damageTexts.push({ x: h.x, y: h.y - 60, value: `飛鏢 ×${n}`, color: '#fbbf24', life: 0.8 });
+}
+function hkCastS2(h, dx, dy) {   // 向指定方向位移 150，並直接獲得 1 秒被動
+    const cds = hkCds(h);
+    if (cds[2] > 0 || h.haChannel) return;
+    const d = hkDir(h, dx, dy); h.rotation = Math.atan2(d.y, d.x);
+    cds[2] = hkFullCd(h, 2);
+    const c = clampPosition(h.x + d.x * 150, h.y + d.y * 150, h.radius); h.startDash(c.x, c.y, 40);
+    h.haForceT = 1;
+    damageTexts.push({ x: h.x, y: h.y - 60, value: '亥犽被動！', color: '#fde047', life: 0.8 });
+}
+function hkCastS3(h, dx, dy) {   // 位移 150 後，朝周圍連續丟飛鏢 2 秒（被控制打斷）
+    const cds = hkCds(h);
+    if (cds[3] > 0 || h.haChannel || h.haVolley) return;
+    const d = hkDir(h, dx, dy); h.rotation = Math.atan2(d.y, d.x);
+    cds[3] = hkFullCd(h, 3);
+    const c = clampPosition(h.x + d.x * 150, h.y + d.y * 150, h.radius); h.startDash(c.x, c.y, 40);
+    h.haPending = { n: hkDarts(h, true), lv: hkLv(h, 3), ang0: Math.atan2(d.y, d.x) };
+}
+function hkTick(h) {
+    const dt = 1 / 60;
+    if (!h.alive) { h.haChannel = null; h.haPending = null; h.haVolley = false; h.haNear = false; return; }
+    if ((h.haForceT || 0) > 0) h.haForceT = Math.max(0, h.haForceT - dt);
+    h.haNear = (h.haForceT || 0) > 0 || entities.some(e => e.alive && e.team !== h.team && !(e instanceof Building) && !e.isUntargetable && Math.hypot(e.x - h.x, e.y - h.y) <= 260 + e.radius);   // 附近 260 內有敵人
+    if (h.haVolley && gameTimeSeconds >= h.haVolleyUntil) h.haVolley = false;
+    if (h.haPending && !h.isDashing) { h.haChannel = Object.assign({ t: 0, fired: 0 }, h.haPending); h.haPending = null; }
+    const ch = h.haChannel;
+    if (ch) {
+        if (h.isStunned) { h.haChannel = null; damageTexts.push({ x: h.x, y: h.y - 60, value: '被打斷', color: '#f87171', life: 0.8 }); return; }
+        ch.t += dt;
+        const interval = 2 / ch.n;
+        while (ch.fired < ch.n && ch.t >= ch.fired * interval) {
+            const ang = ch.ang0 + ch.fired * (4 * Math.PI / ch.n);   // 從位移方向開始，2 秒轉兩圈
+            zxFire(h, { dx: Math.cos(ang), dy: Math.sin(ang), speed: 22, range: 240, width: 26, color: 'rgba(251,146,60,0.95)',
+                onHit: (a, e) => { hkDeal(h, e, calcRandomDmg(200 + (ch.lv - 1) * 40 + h.getEffectiveAtk() * 0.25)); return true; } });
+            ch.fired++;
+        }
+        if (ch.t >= 2) h.haChannel = null;
+    }
+}
+function hkWorldTick() {
+    entities.forEach(e => {
+        if (e instanceof Hero && e.heroKey === 'haike') hkTick(e);
+        if (e.haStacks > 0) {   // 「亥」：滿層後每秒掉一層（掉的時候不能再疊）；沒滿層 6 秒沒被打就消失
+            if (e.haDecay) { e.haDecayT -= 1 / 60; if (e.haDecayT <= 0) { e.haStacks--; e.haDecayT = 1; if (e.haStacks <= 0) { e.haDecay = false; e.haStacks = 0; } } }
+            else { e.haExpire -= 1 / 60; if (e.haExpire <= 0) e.haStacks = 0; }
+        }
+    });
+}
+
+// ===== 艾里（龍） =====
+function alCds(h) { return h.isPlayer ? skillCooldowns : h.aiCds; }
+function alLv(h, id) { return (h.isPlayer ? skillLevels[id] : (h.aiLvls ? h.aiLvls[id] : 1)) || 1; }
+function alFullCd(h, id) {
+    const lv = alLv(h, id), cdr = 1 - (h.equipBonuses.cdr || 0);
+    if (id === 1) return Math.max(0.5, 5 - (lv - 1) * 0.1) * cdr;
+    if (id === 2) return Math.max(0.5, 6 - (lv - 1) * 0.1) * cdr;
+    return Math.max(10, 40 - (lv - 1) * 3) * cdr;
+}
+function alGainDragon(h, n) { h.alDragon = Math.min(2, (h.alDragon || 0) + n); }
+function alHeroHit(h) {   // 一技每擊中一個敵方英雄：二技冷卻中先刷新二技，否則疊一層「龍」
+    const cds = alCds(h);
+    if (cds[2] > 0) cds[2] = 0; else alGainDragon(h, 1);
+    damageTexts.push({ x: h.x, y: h.y - 60, value: `龍 ${h.alDragon || 0}/2`, color: '#fb923c', life: 0.7 });
+}
+function alKnockup(e, sec) { if (e.applyStun) e.applyStun(sec, '擊飛'); }
+function alEnhHit(h, t) {   // 強普：真實傷害並回復傷害量（英雄 100%、小兵 50%）
+    const dmg = calcRandomDmg(320 + (h.level - 1) * 20 + h.getEffectiveAtk() * 0.8);
+    const dealt = Math.min(dmg, Math.max(0, t.hp));
+    t.takeDamage(dmg, h.team, 'true', h);
+    h.hp = Math.min(h.maxHp, h.hp + dealt * (t instanceof Hero ? 1 : 0.5) * healMult(h));
+    attackEffects.push({ x: t.x, y: t.y, life: 0.3, radius: 26, color: '#fb923c' });
+}
+function alBasicAttack(h, t, raw, pAtk) {
+    const mult = atkSpeedMultOf(h);
+    h.atkCooldown = Math.round(0.5 * mult * 60);
+    if ((h.alEnh || 0) > 0) {   // 強普（中距離）：0.1 秒前搖 + 0.2 秒後搖
+        h.alEnh--; h.alWind = true; h.attackLockTimer = Math.round(0.3 * 60);
+        gameTimeout(() => { h.alWind = false; if (!isRunning || !h.alive) return; if (t.alive && Math.hypot(t.x - h.x, t.y - h.y) <= 220) alEnhHit(h, t); else h.alEnh = Math.min(2, (h.alEnh || 0) + 1); }, 100);
+        return;
+    }
+    h.attackLockTimer = Math.round(0.3 * mult * 60);
+    t.takeDamage(calcRandomDmg(raw), h.team, 'physical', h);
+    applyEquipmentBasicAttackBonus(h, t, pAtk);
+    attackEffects.push({ x: t.x, y: t.y, life: 0.25, radius: 18, color: '#fb923c' });
+    h.alHits = (h.alHits || 0) + 1;
+    if (h.alHits >= 3) { h.alHits = 0; h.alEnh = Math.min(2, (h.alEnh || 0) + 1); damageTexts.push({ x: h.x, y: h.y - 60, value: '強普就緒', color: '#fb923c', life: 0.8 }); }   // 每三下普攻獲得一個強普
+    if (h === getHumanPlayer()) updateSkillUI();
+}
+function alCastS1(h, dx, dy) {   // 迴旋鏢：往返路徑上的敵人受傷並被擊飛 0.3 秒，每個敵人只吃一次
+    const cds = alCds(h);
+    if (cds[1] > 0) return;
+    const d = hkDir(h, dx, dy); h.rotation = Math.atan2(d.y, d.x);
+    cds[1] = alFullCd(h, 1);
+    const lv = alLv(h, 1), hit = new Set();
+    const onHit = (a, e) => {
+        if (hit.has(e)) return false; hit.add(e);
+        e.takeDamage(calcRandomDmg(400 + (lv - 1) * 60 + h.getEffectiveAtk() * 1.2), h.team, 'physical', h);
+        applyEquipmentSkillHitBonus(h, e);
+        alKnockup(e, 0.3);
+        if (e instanceof Hero) alHeroHit(h);
+        return false;
+    };
+    zxFire(h, { dx: d.x, dy: d.y, speed: 16, range: 240, width: 44, color: 'rgba(251,146,60,0.95)', onHit: onHit,
+        onEnd: (a) => { const bx = h.x - a.x, by = h.y - a.y, L = Math.hypot(bx, by) || 1; zxFire(h, { x: a.x, y: a.y, dx: bx, dy: by, speed: 16, range: L + 20, width: 44, color: 'rgba(251,146,60,0.95)', onHit: onHit }); } });
+}
+function alCastS2(h, dx, dy) {   // 位移 150 並獲得一個強普；有「龍」就不進冷卻並消耗一層
+    const cds = alCds(h);
+    if (cds[2] > 0) return;
+    const d = hkDir(h, dx, dy); h.rotation = Math.atan2(d.y, d.x);
+    const c = clampPosition(h.x + d.x * 150, h.y + d.y * 150, h.radius); h.startDash(c.x, c.y, 40);
+    h.alEnh = Math.min(2, (h.alEnh || 0) + 1);
+    if ((h.alDragon || 0) > 0) { h.alDragon--; damageTexts.push({ x: h.x, y: h.y - 60, value: `龍 -1（不進冷卻）`, color: '#fb923c', life: 0.8 }); }
+    else cds[2] = alFullCd(h, 2);
+}
+function alCastS3(h) {   // 霸體 1 秒（期間不能移動、最多受到最大生命 10% 傷害）＋法陣，0.6 秒後擊飛並傷害，直接獲得兩層龍
+    const cds = alCds(h);
+    if (cds[3] > 0) return;
+    cds[3] = alFullCd(h, 3);
+    h.setCC('霸體', 1); h.alCapT = 1; h.alCapLeft = h.maxHp * 0.10; h.alRootT = 1;
+    alGainDragon(h, 2);
+    const lv = alLv(h, 3), x = h.x, y = h.y;
+    skillEffects.push({ x: x, y: y, life: 0.6, size: 150, color: 'rgba(251,146,60,0.35)', team: h.team });
+    gameTimeout(() => {
+        if (!isRunning) return;
+        skillEffects.push({ x: x, y: y, life: 0.3, size: 150, color: 'rgba(251,146,60,0.6)', team: h.team });
+        zxEnemyList(h.team, x, y, 150).forEach(e => {
+            e.takeDamage(calcRandomDmg(300 + (lv - 1) * 100 + h.getEffectiveAtk() * 0.7), h.team, 'physical', h);
+            applyEquipmentSkillHitBonus(h, e);
+            alKnockup(e, 0.2);
+        });
+    }, 600);
+}
+function alWorldTick() {
+    entities.forEach(h => {
+        if (!(h instanceof Hero) || h.heroKey !== 'aili') return;
+        if (!h.alive) { h.alEnh = 0; h.alDragon = 0; h.alHits = 0; h.alCapT = 0; h.alRootT = 0; h.alWind = false; return; }
+        if ((h.alCapT || 0) > 0) h.alCapT = Math.max(0, h.alCapT - 1 / 60);
+        if ((h.alRootT || 0) > 0) h.alRootT = Math.max(0, h.alRootT - 1 / 60);
+    });
+}
+
 // ===== 凱格路士 =====
 function kgAddAquarium(h, n) {
     h.kgAquarium = (h.kgAquarium || 0) + n;
@@ -7848,6 +8067,8 @@ function performAttackAs(player, mode = 'normal') {
     if (player.sjFlight) return;   // 起飛期間不可普攻
     if (player.isDashing) return;   // 技能與普攻是一個一個放的：位移（衝刺）期間不能再放普攻／強化普攻
     if (player.heroKey === 'moyan' && (player.moReload || 0) > 0) return;   // 魔閻換彈中不能普攻
+    if (player.heroKey === 'haike' && (player.haVolley || player.haChannel)) return;   // 亥犽丟飛鏢／旋轉期間不能普攻
+    if (player.heroKey === 'aili' && player.alWind) return;
 
     let attackRange = getAttackRangeOf(player);
 
@@ -7985,6 +8206,8 @@ function performAttackAs(player, mode = 'normal') {
             return;
         }
 
+        if (player.heroKey === 'haike') { hkBasicAttack(player, nearestTarget, rawFinalAtk); return; }
+        if (player.heroKey === 'aili') { alBasicAttack(player, nearestTarget, rawFinalAtk, pAtkVal); return; }
         if (player.heroKey === 'moyan') {
             moBasicAttack(player, nearestTarget, rawFinalAtk, pAtkVal);
             return;
@@ -8954,6 +9177,21 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
         return;
     }
 
+    if (heroKey === 'haike') {
+        if (player.haChannel || (player.haVolley && skillId !== 2)) return;   // 丟飛鏢期間只能放二技能
+        if (skillId === 1) hkCastS1(player, dirX, dirY);
+        else if (skillId === 2) hkCastS2(player, dirX, dirY);
+        else hkCastS3(player, dirX, dirY);
+        updateSkillUI();
+        return;
+    }
+    if (heroKey === 'aili') {
+        if (skillId === 1) alCastS1(player, dirX, dirY);
+        else if (skillId === 2) alCastS2(player, dirX, dirY);
+        else alCastS3(player);
+        updateSkillUI();
+        return;
+    }
     if (heroKey === 'moyan') {
         if ((player.moReload || 0) > 0) return;   // 換彈中：可以移動，但不能使用技能
         if (skillId === 1) moCastS1(player, dirX, dirY);
@@ -10421,6 +10659,17 @@ function updateStatusBuffBar() {
         }
         if (player.sjFlight) items.push({ name: '起飛', icon: '起飛', timer: player.sjFlight.t, border: '#bef264', color: '#d9f99d' });
     }
+    if (player.heroKey === 'haike') {
+        if (player.haNear) items.push({ name: '近敵強化（+25% 移速、+10% 傷害）', icon: '近敵', timer: player.haForceT || 0, border: '#fbbf24', color: '#fde68a' });
+        if (player.haVolley) items.push({ name: '連發飛鏢', icon: '飛鏢', timer: Math.max(0, (player.haVolleyUntil || 0) - gameTimeSeconds), border: '#f59e0b', color: '#fcd34d' });
+        if (player.haChannel) items.push({ name: '旋轉飛鏢', icon: '旋鏢', timer: Math.max(0, 2 - player.haChannel.t), border: '#fb923c', color: '#fdba74' });
+        const lt = player.haLast; if (lt && lt.alive && lt.haStacks) items.push({ name: `亥 ${lt.haStacks}/5${lt.haDecay ? '（追加真傷中）' : ''}`, icon: `亥${lt.haStacks}`, timer: 0, border: '#fbbf24', color: '#fef3c7' });
+    }
+    if (player.heroKey === 'aili') {
+        if ((player.alDragon || 0) > 0) items.push({ name: `龍 ${player.alDragon}/2`, icon: `龍${player.alDragon}`, timer: 0, border: '#fb923c', color: '#fed7aa' });
+        if ((player.alEnh || 0) > 0) items.push({ name: `強普 ×${player.alEnh}（中距離）`, icon: '強普', timer: 0, border: '#f59e0b', color: '#fcd34d' });
+        if ((player.alCapT || 0) > 0) items.push({ name: '霸體（最多受 10% 最大生命傷害）', icon: '霸體', timer: player.alCapT, border: '#fb923c', color: '#fdba74' });
+    }
     if (player.heroKey === 'moyan') {
         let ann = player.moAmmo === 'ann';
         items.push({ name: ann ? '湮滅彈' : '破甲彈', icon: ann ? '湮滅' : '破甲', timer: 0, border: ann ? '#a855f7' : '#f97316', color: ann ? '#e9d5ff' : '#fed7aa' });
@@ -11052,6 +11301,8 @@ function gameLoopCore() {
     dyWorldTick();
     zxWorldTick();
     moWorldTick();
+    hkWorldTick();
+    alWorldTick();
     aiTrackVelocities();
     lgWorldTick();
     xlWorldTick();
@@ -11089,10 +11340,10 @@ function gameLoopCore() {
     ctx.fillStyle = '#070d14';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    viewZoomTarget = 1;
+    viewZoomTarget = getViewMul();   // 設定裡選的視野倍率
     if (player && player.heroKey === 'su' && activeSkillDrag && activeSkillDrag.charge) {
         let rngNow = 200 + 400 * Math.min(1, (performance.now() - activeSkillDrag.startT) / 2000);
-        viewZoomTarget = Math.max(0.4, Math.min(1, (canvas.width * 0.5) / (rngNow + 200)));   // 蓄力時視野拉遠：可看到最大範圍外再多 200
+        viewZoomTarget = Math.max(0.4, Math.min(1, (canvas.width * 0.5) / (rngNow + 200))) * getViewMul();   // 蓄力時視野拉遠：可看到最大範圍外再多 200
     }
     viewZoom += (viewZoomTarget - viewZoom) * 0.15;
     ctx.save();
