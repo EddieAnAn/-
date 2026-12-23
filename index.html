@@ -12028,15 +12028,16 @@ function applyUser(data) {
     currentUserData = Object.assign(guestData(), data || {}, session ? { name: session.name, isGuest: false } : {});
     updateUserProfileUI(); updateRankedRecordUI(); refreshViewMulUI(); refreshAtkPrefUI();
 }
+function addStat(key, winnerTeam) {   // 只記自己用的角色
+    const me = getHumanPlayer(); if (!me) return;
+    const st = currentUserData[key] || (currentUserData[key] = { games: 0, wins: 0, heroes: {} });
+    const h = st.heroes[me.heroKey] || (st.heroes[me.heroKey] = { games: 0, wins: 0 });
+    const w = me.team === winnerTeam ? 1 : 0;
+    st.games++; st.wins += w; h.games++; h.wins += w; saveUserData();
+}
 function recordMatch(heroes, winnerTeam, ranked) {
-    if (ranked) {
-        const me = getHumanPlayer(), st = currentUserData.rankStats || (currentUserData.rankStats = { games: 0, wins: 0, heroes: {} });
-        if (me) {
-            const h = st.heroes[me.heroKey] || (st.heroes[me.heroKey] = { games: 0, wins: 0 });
-            const w = me.team === winnerTeam ? 1 : 0;
-            st.games++; st.wins += w; h.games++; h.wins += w; saveUserData();
-        }
-    }
+    addStat('myStats', winnerTeam);
+    if (ranked) addStat('rankStats', winnerTeam);
     if (API_URL && session) api('/match', { ...session, heroes: heroes.map(h => ({ k: h.heroKey, win: h.team === winnerTeam })), bans: ranked ? rankedBans : null })
         .then(j => { globalStats = j.global; }).catch(() => {});
 }
@@ -12070,8 +12071,13 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<h3>設定</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center"><button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
+    document.getElementById('acc-mine').onclick = () => {
+        openStats('myStats', '我的勝率');
+        const back = document.createElement('button'); back.textContent = '← 全服勝率'; back.onclick = openSettings;
+        document.getElementById('acc-close').parentNode.parentNode.appendChild(back);
+    };
     document.getElementById('acc-auth').onclick = () => {
         if (session) { localStorage.removeItem(SESSION_KEY); location.reload(); } else openLogin();
     };
@@ -12105,11 +12111,12 @@ function openLogin(mode) {
     document.getElementById('acc-up').onclick = () => go('/register');
     if (mode) document.getElementById(mode === '/login' ? 'acc-up' : 'acc-in').remove();
 }
-function openRankStats() {
-    const st = currentUserData.rankStats || { games: 0, wins: 0, heroes: {} };
+function openStats(key, title) {
+    const st = currentUserData[key] || { games: 0, wins: 0, heroes: {} };
     const rows = Object.entries(st.heroes).sort((a, b) => b[1].games - a[1].games).map(([k, h]) => [(HERO_DB[k] || {}).name || k, pct(h.wins, h.games), `${pct(h.games, st.games)}（${h.games}）`]);
-    openBox(`<h3>牌位勝率</h3><p>場次 ${st.games}　總勝率 ${pct(st.wins, st.games)}</p>${table(['角色', '勝率', '選用率（場）'], rows)}`);
+    openBox(`<h3>${title}</h3><p>場次 ${st.games}　總勝率 ${pct(st.wins, st.games)}</p>${table(['角色', '勝率', '選用率（場）'], rows)}`);
 }
+const openRankStats = () => openStats('rankStats', '牌位勝率');
 function addBtn(parent, text, fn, css) {
     const b = document.createElement('button'); b.textContent = text;
     b.style.cssText = 'padding:6px 12px;border-radius:8px;border:1px solid #f3c654;background:#0d1b2e;color:#f3c654;cursor:pointer;' + (css || '');
