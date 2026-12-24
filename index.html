@@ -12097,7 +12097,7 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.0.4）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.0.5）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center"><button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
@@ -12169,7 +12169,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 1.0.4），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 1.0.5），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12217,12 +12217,9 @@ var testZoom = 1, pinchDist = 0;
 })();
 </script>
 <script>
-// ===== 更新公告（新的加在最上面；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
-const CHANGELOG = [
-    ['版本 1.0.4　2026/12/24', ['測試模式的小地圖依全局／藍方／紅方顯示視野']],
-    ['版本 1.0.3　2026/12/24', ['測試模式移除商店按鈕與玩家個人戰績']],
-    ['版本 1.0.2　2026/12/24', ['修正商店看不到雷電雙刀', '測試模式改為觀戰介面：雙方數據與裝備、點英雄跟隨鏡頭、切換藍方／紅方／全局視野']],
-    ['版本 1.0.1　2026/12/24', ['加入公告系統！！']]
+// ===== 更新公告（只保留最新一版；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
+const CHANGELOG = [   // 只放最新版本
+    ['版本 1.0.5　2026/12/24', ['修正測試模式上方的拆塔數不會增加']]
 ];
 addBtn(document.getElementById('menu-screen'), '📢 更新公告', () => openBox('<h3>更新公告</h3>' +
     CHANGELOG.map(([time, list]) => `<h4>${time}</h4><ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join('')),
@@ -12246,7 +12243,13 @@ var testView = 'all', followHero = null;
     const nm = h => HERO_DB[h.heroKey].name;
     const side = t => list.filter(h => h.team === t);
     const sum = (t, f) => side(t).reduce((a, h) => a + f(h), 0);
-    const towers = t => entities.filter(e => e instanceof Building && e.type === 'tower' && e.team !== t && !e.alive).length;
+    let base = {}, basePlayer = null;   // 拆掉的塔會從 entities 移除，所以用「開場塔數 − 現存塔數」
+    const towers = t => {
+        if (basePlayer !== player) { base = {}; basePlayer = player; }
+        const left = entities.filter(e => e instanceof Building && e.type === 'tower' && e.team !== t && e.alive).length;
+        base[t] = Math.max(base[t] || 0, left);
+        return base[t] - left;
+    };
     const card = h => `<div class="box" data-a="f${list.indexOf(h)}" style="margin-bottom:4px;width:96px;border:1px solid ${followHero === h ? '#f3c654' : 'transparent'}">
         <b class="${h.team}">${nm(h)}</b> Lv${h.level}<div style="height:4px;background:#333"><div style="height:4px;background:#22c55e;width:${h.alive ? Math.max(0, h.hp / h.maxHp * 100) : 0}%"></div></div>${h.alive ? '' : '復活 ' + Math.ceil(h.respawnTimer)}</div>`;
     const row = h => `<div data-a="f${list.indexOf(h)}" style="white-space:nowrap"><b class="${h.team}">${nm(h)}</b> ${h.kills}/${h.deaths}/${h.assists}　💰${k(h.goldTotal || 300)}　${h.inventory.map(i => ((ITEM_DB[i] || {}).name || '').slice(0, 2)).join(' ') || '—'}</div>`;
