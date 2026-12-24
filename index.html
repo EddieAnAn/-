@@ -11043,6 +11043,11 @@ function gameLoopNext() { if (!ffInner) requestAnimationFrame(gameLoop); }
 function gameLoop() {   // 死亡時可快進：同一幀多跑幾次（冷卻、被動冷卻、復活、AI 全部一起變快）
     let n = (typeof player !== 'undefined' && player && !player.alive) ? ffSpeed : 1;
     if (player && player.alive && ffSpeed !== 1) { ffSpeed = 1; const b = document.getElementById('ff-btn'); if (b) { b.style.display = 'none'; b.innerText = '⏩ 快進 1x'; } }
+    if (testMode) {   // 測試模式：可加速／減速
+        testAcc += testSpeed; n = Math.floor(testAcc); testAcc -= n;
+        if (n === 0 && isRunning) { gameLoopNext(); return; }
+        n = Math.max(1, n);
+    }
     ffInner = true;
     for (let i = 0; i < n - 1 && isRunning; i++) gameLoopCore();
     ffInner = false;
@@ -12151,6 +12156,26 @@ gameLoop = function () {
     try { rawLoop(); }
     catch (e) { ffInner = false; showError(e); gameLoopNext(); }   // 不讓整個遊戲停住
 };
+</script>
+<script>
+// ===== 測試模式速度控制 =====
+var testSpeed = 1, testAcc = 0;
+(() => {
+    const speeds = [0.25, 0.5, 1, 2, 4, 8];
+    const bar = document.createElement('div');
+    bar.id = 'test-speed';
+    bar.style.cssText = 'position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:900;display:none;gap:6px;align-items:center;';
+    const btn = text => { const b = document.createElement('button'); b.textContent = text;
+        b.style.cssText = 'min-width:44px;padding:6px 10px;border-radius:8px;border:1px solid #f3c654;background:#0d1b2e;color:#f3c654;touch-action:manipulation;';
+        bar.appendChild(b); return b; };
+    const slow = btn('⏪'), label = btn('1x'), fast = btn('⏩');
+    const set = v => { testSpeed = v; testAcc = 0; label.textContent = v + 'x'; };
+    const step = d => set(speeds[Math.max(0, Math.min(speeds.length - 1, speeds.indexOf(testSpeed) + d))]);
+    const tap = (b, fn) => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fn(); });
+    tap(slow, () => step(-1)); tap(fast, () => step(1)); tap(label, () => set(1));
+    document.body.appendChild(bar);
+    setInterval(() => { const on = testMode && isRunning; bar.style.display = on ? 'flex' : 'none'; if (!on && testSpeed !== 1) set(1); }, 300);
+})();
 </script>
 </body>
 </html>
