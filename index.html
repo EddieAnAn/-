@@ -2128,6 +2128,11 @@ const HERO_DB = {
         atk: 140, atkGrowth: 6, atkInterval: 0.6, atkRecovery: 0.3, range: 240,
         skillConfig: { 1: { type: 'range', range: 240 }, 2: { type: 'position', range: 240, circleRadius: 75 }, 3: { type: 'position', range: 240, circleRadius: 75 } }
     },
+    'xunwei': {
+        name: '循衛', type: '戰士 / 斧勢', role: 'warrior', baseHp: 9000, hpGrowth: 380,
+        atk: 220, atkGrowth: 16, atkInterval: 0.5, atkRecovery: 0.2, range: 60,
+        skillConfig: { 1: { type: 'direction', range: 150, width: 100 }, 2: { type: 'circle', range: 180, circleRadius: 180 }, 3: { type: 'position', range: 180, circleRadius: 200 } }
+    },
     'duanyue': {
         name: '斷岳', type: '坦克 / 山勢', role: 'tank', baseHp: 10800, hpGrowth: 450,
         atk: 160, atkGrowth: 12, atkInterval: 0.8, atkRecovery: 0.35, range: 60,
@@ -4454,6 +4459,8 @@ class Hero extends Entity {
         let pDef = this.basePDef + this.equipBonuses.pDef;
         let mDef = this.baseMDef + this.equipBonuses.mDef;
         let mAtk = this.baseMAtk + this.equipBonuses.mAtk;
+        if (this.heroKey === 'xunwei') { pDef += (this.xwN || 0) * 3; mDef += (this.xwN || 0) * 3; }
+        if ((this.xwShred || 0) > gameTimeSeconds) pDef *= 0.85;
 
         if (this.heroKey === 'tarra') {
             let missingHpPercent = (1 - (this.hp / this.maxHp)) * 100;
@@ -5822,7 +5829,7 @@ Hero.prototype.update = function() {
         if (!pushing) this.haChannel.released = true;
         else if (this.haChannel.released) this.haChannel = null;
     }
-    if (this.haChannel || (this.alRootT || 0) > 0) return;   // 亥犽三技旋轉飛鏢中、愛里大招霸體期間：不能移動
+    if (this.haChannel || (this.alRootT || 0) > 0 || (this.xwLock || 0) > gameTimeSeconds) return;   // 亥犽三技旋轉飛鏢中、愛里大招霸體期間：不能移動
 
     let speedMult = 1.0 + this.equipBonuses.bootSpeed + (this.equipBonuses.moveSpeedPct || 0);
     if (this.outOfCombatTimer >= 300 && this.equipBonuses.hermesOocSpeed > 0) {
@@ -5929,6 +5936,7 @@ const AI_SKILL_TAGS = {
     su: { 1: { dmg: 0 }, 2: { slow: 1, dmg: 3914 }, 3: { dash: 150, dir: "b", dmg: 446 } },
     sajia: { 1: { slow: 1, dmg: 612 }, 2: { slow: 1, dmg: 378 }, 3: { dmg: 0 } },
     darxi: { 1: { dmg: 0 }, 2: { dmg: 589 }, 3: { ctrl: 1, dmg: 0 } },
+    xunwei: { 1: { slow: 1, dmg: 670 }, 2: { ctrl: 1, def: 1, dmg: 526 }, 3: { dash: 180, evade: 1, dmg: 864 } },
     duanyue: { 1: { dmg: 0 }, 2: { dash: 150, dir: "x", evade: 1, def: 1, dmg: 0 }, 3: { ctrl: 1, slow: 1, evade: 1, dmg: 469 } },
     liexing: { 1: { dmg: 659 }, 2: { slow: 1, dmg: 160 }, 3: { slow: 1, dmg: 0 } },
     yingren: { 1: { evade: 1, dmg: 0 }, 2: { dash: 360, dir: "f", ctrl: 1, dmg: 431 }, 3: { slow: 1, evade: 1, dmg: 0 } },
@@ -5955,7 +5963,7 @@ const AI_HERO_BUILDS = {
     butterfly:  ['gilded_greaves', 'steel_lance', 'saint_sword', 'king_of_swords', 'piercing_spear', 'blessing_shield'],
     yingren:    ['flashy_boots', 'soul_blade', 'omni_arms', 'saint_sword', 'king_of_swords', 'nirvana_blade'],
     ligang:     ['magic_boots', 'devil_smile', 'lich_crown', 'chaos_staff', 'sacred_tome', 'sage_domain'],
-    biluoer:    ['war_boots', 'dragon_bone_sword', 'hurricane_blades', 'saint_sword', 'reaper_scythe', 'nirvana_blade'],
+    biluoer:    ['war_boots', 'soul_blade', 'king_of_swords', 'saint_sword', 'nirvana_blade', 'blessing_shield'],
     ryoma:      ['flashy_boots', 'steel_lance', 'soul_blade', 'king_of_swords', 'nirvana_blade', 'blessing_shield'],
     murad:      ['flashy_boots', 'steel_lance', 'king_of_swords', 'omni_arms', 'saint_sword', 'nirvana_blade'],
     xiaoqing:   ['sonic_boots', 'soul_blade', 'steel_lance', 'nirvana_blade', 'blessing_shield', 'king_of_swords'],
@@ -5973,6 +5981,7 @@ const AI_HERO_BUILDS = {
     xinglu:     ['magic_boots', 'sage_domain', 'devil_smile', 'chaos_staff', 'lich_crown', 'sacred_tome'],
     tarra:      ['sonic_boots', 'fire_armor', 'thorn_armor', 'blessing_shield', 'longevity_talisman', 'aegis_shield'],
     bull:       ['sonic_boots', 'thorn_armor', 'fire_armor', 'aegis_shield', 'rock_shield', 'blessing_shield'],
+    xunwei:     ['war_boots', 'steel_lance', 'soul_blade', 'king_of_swords', 'nirvana_blade', 'blessing_shield'],
     duanyue:    ['flashy_boots', 'blessing_shield', 'aegis_shield', 'druid_armor', 'fairy_pendant', 'longevity_talisman']
 };
 let matchAiLevel = 3, selectedAiLevel = 3;
@@ -6431,6 +6440,7 @@ function getHeroPassiveBarInfo(h) {
         return { ratio: (h.moSwitchCd || 0) > 0 ? 1 - h.moSwitchCd / MO_SWITCH_CD : 1, segments: 1, color: ann ? '#a855f7' : '#f97316', label: `${ann ? '湮滅彈' : '破甲彈'}${h.moEnh ? ' · 強普就緒' : ''}` };
     }
     if (h.heroKey === 'kegelus') return { ratio: (h.kgStacks || 0) / 6, segments: 6, color: '#38bdf8', label: `連擊 ${h.kgStacks || 0}/6` };
+    if (h.heroKey === 'xunwei') return { ratio: (h.xwN || 0) / 6, segments: 6, color: '#f97316' };
     if (h.heroKey === 'duanyue') return { ratio: (h.dyMountain || 0) / 100, segments: 5, color: (h.dyMountain || 0) >= 100 ? '#fde047' : '#d97706', label: `山勢 ${Math.floor(h.dyMountain || 0)}/100` };
     if (h.heroKey === 'sajia') return { ratio: (h.sjEnh || 0) > 0 ? 1 : (h.sjAtkCnt || 0) / 3, segments: 3, color: (h.sjEnh || 0) > 0 ? '#a78bfa' : '#38bdf8', label: (h.sjEnh || 0) > 0 ? '強化普攻就緒' : `普攻 ${h.sjAtkCnt || 0}/3` };
     if (h.heroKey === 'xuanying') return { ratio: (h.xyEnergy || 0) / 300, segments: 3, color: '#f59e0b', label: `能量 ${Math.floor(h.xyEnergy || 0)}/300` };
@@ -8383,7 +8393,8 @@ function performAttackAs(player, mode = 'normal') {
                 gameTimeout(() => { if (tgt) tgt.isSlowed = false; }, 1000);
             }
         }
-        if (player.heroKey === 'duanyue') dyAddMountain(player, 5);   // 每次普攻 +5 山勢
+        if (player.heroKey === 'xunwei') xwGain(player, 1);
+    if (player.heroKey === 'duanyue') dyAddMountain(player, 5);   // 每次普攻 +5 山勢
         if (player.heroKey === 'duanyue' && player.dyEnh) { dyEnhancedAttack(player, nearestTarget); return; }
         if (player.heroKey === 'xuanying' && (player.xyEnhType || 0) > 0) { xyEnhancedAttack(player, nearestTarget); return; }
         if (player.heroKey === 'slimz') {
@@ -8782,6 +8793,10 @@ function castSkillAs(player, skillCooldowns, skillLevels, skillId, dirX, dirY, c
         return;
     }
 
+    if (heroKey === 'xunwei') {
+        xwCast(player, skillId, dirX, dirY, customDist, sLv, cdrMult, pAtkBonus, skillCooldowns);
+        updateSkillUI(); return;
+    }
     if (heroKey === 'duanyue') {
         if (player.dyBusy) return;
         const atkP = pAtkBonus;
@@ -12097,7 +12112,7 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.0.5）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.0.7）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center"><button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
@@ -12169,7 +12184,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 1.0.5），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 1.0.7），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12219,7 +12234,7 @@ var testZoom = 1, pinchDist = 0;
 <script>
 // ===== 更新公告（只保留最新一版；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
 const CHANGELOG = [   // 只放最新版本
-    ['版本 1.0.5　2026/12/24', ['修正測試模式上方的拆塔數不會增加']]
+    ['版本 1.0.7　2026/12/24', ['循衛：累積 3 層斧勢即可強化技能（消耗 3 層）', '調整循衛、比洛爾的 AI 出裝']]
 ];
 addBtn(document.getElementById('menu-screen'), '📢 更新公告', () => openBox('<h3>更新公告</h3>' +
     CHANGELOG.map(([time, list]) => `<h4>${time}</h4><ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join('')),
@@ -12288,6 +12303,79 @@ var testView = 'all', followHero = null;
         if (on) draw(); else { followHero = null; testView = 'all'; }
     }, 300);
 })();
+</script>
+<script>
+// ===== 34. 循衛 =====
+const XW_NEED = 3;   // 幾層斧勢會強化技能
+function xwGain(h, n) { h.xwN = Math.min(6, (h.xwN || 0) + n); h.xwUntil = gameTimeSeconds + 6; }
+setInterval(() => entities.forEach(h => { if (h.heroKey === 'xunwei' && (!h.alive || gameTimeSeconds > (h.xwUntil || 0))) h.xwN = 0; }), 100);
+function xwCast(h, id, dx, dy, dist, lv, cdr, bonusAtk, cds) {
+    const L = (lv || 1) - 1, atk = h.getEffectiveAtk(), len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
+    const enh = (h.xwN || 0) >= XW_NEED; if (enh) h.xwN -= XW_NEED;
+    cds[id] = [0, 8 - 0.5 * L, 12 - 0.6 * L, 42 - 4 * L][id] * cdr;
+    const wait = id === 1 ? (enh ? 0.5 : 0.8) : id === 2 ? 0.5 : 1;
+    h.setCC('霸體', wait); h.xwLock = gameTimeSeconds + wait; h.attackLockTimer = Math.round(wait * 60);
+    if (id === 3) h.xwGuardT = gameTimeSeconds + wait;
+    const ok = () => isRunning && h.alive;
+    const slow = (e, f, sec) => { e.isSlowed = true; e.slowFactor = f; gameTimeout(() => { e.isSlowed = false; }, sec * 1000); };
+    const shield = v => { h.shield = (h.shield || 0) + v; gameTimeout(() => { h.shield = Math.max(0, h.shield - v); }, 3000); };
+    const hit = (list, dmg, after) => {
+        let heroes = 0;
+        list.forEach(e => {
+            e.takeDamage(calcRandomDmg(dmg), h.team, 'physical', h);
+            if (e instanceof Hero) { heroes++; after && after(e); if (enh) e.takeDamage(e.maxHp * 0.02, h.team, 'true', h); }
+        });
+        if (list.length) xwGain(h, 1);
+        return heroes;
+    };
+    const around = (x, y, r) => zxEnemyList(h.team, x, y, r);
+    const ring = (x, y, r) => skillEffects.push({ x, y, radius: r, color: 'rgba(249,115,22,0.35)', life: 0.25 });
+    const extraP = e => (e.equipBonuses && e.equipBonuses.pDef) || 0, extraM = e => (e.equipBonuses && e.equipBonuses.mDef) || 0;
+    gameTimeout(() => {
+        if (!ok()) return;
+        if (id === 1) {
+            const list = around(h.x, h.y, 200).filter(e => { const x = e.x - h.x, y = e.y - h.y, f = x * dx + y * dy;
+                return f >= -e.radius && f <= 150 + e.radius && Math.abs(x * dy - y * dx) <= 50 + e.radius; });
+            for (let i = 25; i <= 150; i += 25) ring(h.x + dx * i, h.y + dy * i, 30);
+            hit(list, 450 + 55 * L + atk, e => {
+                if (enh) e.takeDamage(e.maxHp * (extraP(e) > 200 ? 0.10 : 0.08), h.team, 'true', h);
+                e.xwShred = gameTimeSeconds + 3; slow(e, enh ? 0.6 : 0.5, enh ? 1 : 2);
+            });
+        } else if (id === 2) {
+            const R = enh ? 220 : 180, list = around(h.x, h.y, R); ring(h.x, h.y, R);
+            const heroes = hit(list, 350 + 45 * L + atk * 0.8, e => {
+                if (enh) e.takeDamage(e.maxHp * (e.maxHp > h.maxHp ? 0.09 : 0.06), h.team, 'true', h);
+                e.applyStun(enh ? 0.75 : 0.4, enh ? '擊飛' : '暈眩');
+            });
+            if (list.length) cds[1] = 0;
+            if (heroes) { shield((500 + h.maxHp * 0.08) * (enh ? 1.5 : 1)); xwGain(h, 1); }
+        } else {
+            const d = Math.max(0, Math.min(180, dist ?? 180)), c = clampPosition(h.x + dx * d, h.y + dy * d, h.radius);
+            h.startDash(c.x, c.y, 30);
+            gameTimeout(() => {
+                if (!ok()) return;
+                ring(h.x, h.y, 200);
+                if (hit(around(h.x, h.y, 200), 600 + 100 * L + atk * 1.2)) xwGain(h, 2);
+                if (enh) gameTimeout(() => {
+                    if (!ok()) return;
+                    ring(h.x, h.y, 200);
+                    const heroes = around(h.x, h.y, 200).filter(e => e instanceof Hero);
+                    heroes.forEach(e => {
+                        e.takeDamage(e.maxHp * ((extraP(e) + extraM(e) > 300 ? 0.16 : 0.12) + 0.02), h.team, 'true', h);
+                        e.applyStun(1, '擊飛');
+                    });
+                    if (heroes.length) xwGain(h, 3);
+                }, 500);
+            }, 250);
+        }
+    }, wait * 1000);
+}
+// 大招蓄力期間減傷 40%
+const xwTake = Hero.prototype.takeDamage;
+Hero.prototype.takeDamage = function (dmg, ...rest) {
+    if (this.heroKey === 'xunwei' && (this.xwGuardT || 0) > gameTimeSeconds) dmg *= 0.6;
+    return xwTake.call(this, dmg, ...rest);
+};
 </script>
 </body>
 </html>
