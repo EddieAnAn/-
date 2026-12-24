@@ -7408,7 +7408,7 @@ function yhCastS1(h, dx, dy, pAtk) {
         let s2 = hh.yh1; if (!s2) return;
         let ex = 250 + (lv - 1) * 100 + pAtkV_cache(hh) * 0.6;
         yhDmg(hh, t, ex, 'magical');
-        let silenced = zxEnemyList(hh.team, t.x, t.y, 60);
+        let silenced = zxEnemyList(hh.team, t.x, t.y, 60).filter(e => e instanceof Hero);   // 只有英雄能被沈默
         silenced.forEach(e => { e.isSilenced = true; e.setCC('沈默', 1.0); });
         gameTimeout(() => { silenced.forEach(e => { if (e) e.isSilenced = false; }); }, 1000);   // 解除當初被沉默的那些人（不再重新用位置找，避免走出範圍的人永遠被沉默）
         hh.yh1 = null; hh.clearCC('霸體'); hh._saUntil = 0;   // 強普用完：立即取消強化狀態（加速、霸體、減傷都結束）
