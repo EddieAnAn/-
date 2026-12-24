@@ -2745,6 +2745,7 @@ function testPickConfirm() {
     layer.addEventListener('pointerup', end); layer.addEventListener('pointercancel', end);
 })();
 function panTestCam(dxPx, dyPx, rect) {
+    if (pinchDist) return;   // 雙指縮放時不拖曳
     const sx = canvas.width / rect.width, sy = canvas.height / rect.height, z = viewZoom || 1;
     testCam.x -= dxPx * sx / z; testCam.y -= dyPx * sy / z;
     testCam.x = Math.max(0, Math.min(MAP_SIZE, testCam.x)); testCam.y = Math.max(0, Math.min(MAP_SIZE, testCam.y));
@@ -11357,7 +11358,7 @@ function gameLoopCore() {
     ctx.fillStyle = '#070d14';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    viewZoomTarget = 1;   // 設定裡選的視野倍率
+    viewZoomTarget = testMode ? testZoom : 1;   // 測試模式可雙指縮放
     if (player && player.heroKey === 'su' && activeSkillDrag && activeSkillDrag.charge) {
         let rngNow = 200 + 400 * Math.min(1, (performance.now() - activeSkillDrag.startT) / 2000);
         viewZoomTarget = Math.max(0.4, Math.min(1, (canvas.width * 0.5) / (rngNow + 200))) * getViewMul();   // 蓄力時視野拉遠：可看到最大範圍外再多 200
@@ -12076,7 +12077,7 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 v2）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 v3）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center"><button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
@@ -12148,7 +12149,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 v2），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 v3），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12175,6 +12176,24 @@ var testSpeed = 1, testAcc = 0;
     tap(slow, () => step(-1)); tap(fast, () => step(1)); tap(label, () => set(1));
     document.body.appendChild(bar);
     setInterval(() => { const on = testMode && isRunning; bar.style.display = on ? 'flex' : 'none'; if (!on && testSpeed !== 1) set(1); }, 300);
+})();
+</script>
+<script>
+// ===== 測試模式：雙指縮放 =====
+var testZoom = 1, pinchDist = 0;
+(() => {
+    const dist = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    const stop = e => { if (e.touches.length < 2) pinchDist = 0; };
+    document.addEventListener('touchstart', e => { if (testMode && isRunning && e.touches.length === 2) pinchDist = dist(e); }, { passive: true, capture: true });
+    document.addEventListener('touchmove', e => {
+        if (!testMode || !isRunning || e.touches.length !== 2 || !pinchDist) return;
+        e.preventDefault();
+        const d = dist(e);
+        testZoom = Math.max(0.35, Math.min(2.5, testZoom * d / pinchDist));
+        pinchDist = d || 1;
+    }, { passive: false, capture: true });
+    document.addEventListener('touchend', stop, true); document.addEventListener('touchcancel', stop, true);
+    setInterval(() => { if (!testMode || !isRunning) { testZoom = 1; pinchDist = 0; } }, 500);
 })();
 </script>
 </body>
