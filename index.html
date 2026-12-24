@@ -942,7 +942,7 @@ Object.values(ITEM_DB).forEach(it => {
     });
     it.desc = lines.join('\n');
 });
-const ITEM_ORDER = ['short_sword', 'dagger', 'knuckle_duster', 'blood_hammer', 'feather', 'chain_hammer', 'stone_hammer', 'thunder_halberd', 'broad_sword', 'blood_blade', 'chaos_bow', 'gladiator_spear', 'shuriken', 'storm_blades', 'soul_blade', 'steel_lance', 'piercing_spear', 'muramasa', 'dragon_bone_sword', 'omni_arms', 'void_blade', 'sun_bow', 'reaper_scythe', 'satan_blade', 'saint_sword', 'hurricane_blades', 'king_of_swords', 'frost_hammer', 'morning_star', 'magic_book', 'magic_bracelet', 'blood_stone', 'magic_tome', 'blood_staff', 'astrolabe', 'sage_bracelet', 'sun_amulet', 'ghost_whisper', 'soul_book', 'devil_smile', 'burst_staff', 'life_staff', 'lich_crown', 'chaos_staff', 'frost_orb', 'curse_blade', 'frost_guard', 'twilight_blade', 'sage_domain', 'sacred_tome', 'cloth_armor', 'magic_gloves', 'life_pendant', 'silver_bracer', 'greaves_hp', 'power_belt', 'aegis_shield', 'druid_armor', 'nirvana_blade', 'longevity_talisman', 'blessing_shield', 'thorn_armor', 'fire_armor', 'rock_shield', 'fairy_pendant', 'frost_robe', 'boots', 'magic_boots', 'war_boots', 'flashy_boots', 'gilded_greaves', 'sonic_boots', 'hermes_select', 'bugatti', 'test_cdr', 'test_power', 'test_def', 'test_pierce', 'test_fort'];   // 商店裡的裝備順序：照裝備文件排列
+const ITEM_ORDER = ['short_sword', 'dagger', 'knuckle_duster', 'blood_hammer', 'feather', 'chain_hammer', 'stone_hammer', 'thunder_halberd', 'broad_sword', 'blood_blade', 'chaos_bow', 'gladiator_spear', 'shuriken', 'storm_blades', 'soul_blade', 'steel_lance', 'piercing_spear', 'muramasa', 'dragon_bone_sword', 'omni_arms', 'void_blade', 'sun_bow', 'reaper_scythe', 'satan_blade', 'saint_sword', 'hurricane_blades', 'king_of_swords', 'frost_hammer', 'lightning_blades', 'morning_star', 'magic_book', 'magic_bracelet', 'blood_stone', 'magic_tome', 'blood_staff', 'astrolabe', 'sage_bracelet', 'sun_amulet', 'ghost_whisper', 'soul_book', 'devil_smile', 'burst_staff', 'life_staff', 'lich_crown', 'chaos_staff', 'frost_orb', 'curse_blade', 'frost_guard', 'twilight_blade', 'sage_domain', 'sacred_tome', 'cloth_armor', 'magic_gloves', 'life_pendant', 'silver_bracer', 'greaves_hp', 'power_belt', 'aegis_shield', 'druid_armor', 'nirvana_blade', 'longevity_talisman', 'blessing_shield', 'thorn_armor', 'fire_armor', 'rock_shield', 'fairy_pendant', 'frost_robe', 'boots', 'magic_boots', 'war_boots', 'flashy_boots', 'gilded_greaves', 'sonic_boots', 'hermes_select', 'bugatti', 'test_cdr', 'test_power', 'test_def', 'test_pierce', 'test_fort'];   // 商店裡的裝備順序：照裝備文件排列
 ITEM_ORDER.forEach(id => { const it = ITEM_DB[id]; if (it) { delete ITEM_DB[id]; ITEM_DB[id] = it; } });
 const ROLE_BASE_ATK = {
     tank: { pAtk: 10, mAtk: 10 },
@@ -2746,7 +2746,8 @@ function testPickConfirm() {
     layer.addEventListener('pointerup', end); layer.addEventListener('pointercancel', end);
 })();
 function panTestCam(dxPx, dyPx, rect) {
-    if (pinchDist) return;   // 雙指縮放時不拖曳
+    if (pinchDist) return;
+    followHero = null;   // 雙指縮放時不拖曳
     const sx = canvas.width / rect.width, sy = canvas.height / rect.height, z = viewZoom || 1;
     testCam.x -= dxPx * sx / z; testCam.y -= dyPx * sy / z;
     testCam.x = Math.max(0, Math.min(MAP_SIZE, testCam.x)); testCam.y = Math.max(0, Math.min(MAP_SIZE, testCam.y));
@@ -4614,7 +4615,7 @@ class Hero extends Entity {
     }
 
     gainExpAndGold(expAmt, goldAmt) {
-        this.gold += goldAmt;
+        this.gold += goldAmt; this.goldTotal = (this.goldTotal || 300) + goldAmt;
         this.totalEarnedGold += goldAmt;
         if (this.isPlayer) { currentUserData.gold = this.gold; saveUserData(); }
         else { runAiShopping(this); }
@@ -10918,7 +10919,7 @@ function updateSkillUI() {
 }
 
 function isVisibleToTeam(e, team) {
-    if (testMode) return true;   // 測試模式：雙方都看得見
+    if (testMode) { if (testView === 'all') return true; team = testView; if (e.team === team) return true; }   // 測試模式：可切換視野
     if (sentinels.some(st => st.team === team && Math.hypot(st.x - e.x, st.y - e.y) <= st.r + e.radius)) return true;
     return entities.some(v => v.alive && v.team === team && (v instanceof Hero || v instanceof Minion || (v instanceof Building && v.type === 'tower')) && Math.hypot(v.x - e.x, v.y - e.y) <= 300 + e.radius);
 }
@@ -11019,9 +11020,10 @@ function drawMinimap() {
     c.fillStyle = 'rgba(248, 113, 113, 0.25)'; c.beginPath(); c.arc(fountainPos('red').x * k, fountainPos('red').y * k, 110 * k, 0, Math.PI * 2); c.fill();
 
     // 我方視野（英雄、小兵、防禦塔 300 範圍）
+    const view = testMode ? (testView === 'all' ? ['blue', 'red'] : [testView]) : [myTeam];   // 觀戰：依選的視野
     const sources = [];
     entities.forEach(e => {
-        if (!e.alive || e.team !== myTeam) return;
+        if (!e.alive || !view.includes(e.team)) return;
         if (e instanceof Hero || e instanceof Minion || (e instanceof Building && e.type === 'tower')) sources.push(e);
     });
     c.fillStyle = 'rgba(125, 211, 252, 0.22)';
@@ -11040,7 +11042,7 @@ function drawMinimap() {
     // 小兵
     entities.forEach(e => {
         if (!(e instanceof Minion) || !e.alive) return;
-        if (e.team !== myTeam && !visible(e)) return;
+        if (!view.includes(e.team) && !visible(e)) return;
         c.fillStyle = e.team === myTeam ? '#7dd3fc' : '#fca5a5';
         c.beginPath(); c.arc(e.x * k, e.y * k, 3, 0, Math.PI * 2); c.fill();
     });
@@ -11050,7 +11052,7 @@ function drawMinimap() {
     // 英雄
     entities.forEach(e => {
         if (!(e instanceof Hero) || !e.alive) return;
-        if (e.team !== myTeam && !visible(e)) return;
+        if (!view.includes(e.team) && !visible(e)) return;
         c.fillStyle = e.team === myTeam ? '#0ea5e9' : '#ef4444';
         c.strokeStyle = e === player ? '#ffd700' : '#fff';
         c.lineWidth = e === player ? 2.5 : 1.5;
@@ -11750,8 +11752,8 @@ function gameLoopCore() {
 
     entities.forEach(e => {
         if (!e.alive && !(e instanceof Hero)) return;
-        if (camOverride && player && (e instanceof Hero || e instanceof Minion) && e.team !== player.team && !isVisibleToTeam(e, player.team)) return;
-        if (player && e instanceof Hero && e.suStealth && e.team !== player.team) return;   // 隱形的蘇，敵方看不到
+        if (camOverride && player && (e instanceof Hero || e instanceof Minion) && (testMode || e.team !== player.team) && !isVisibleToTeam(e, player.team)) return;
+        if (player && e instanceof Hero && e.suStealth && (testMode ? testView !== 'all' && e.team !== testView : e.team !== player.team)) return;   // 隱形的蘇，敵方看不到
 
         if (e instanceof Building && e.alive && e.type !== 'fountain') {
             ctx.save();
@@ -12095,7 +12097,7 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.0.1）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.0.4）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center"><button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
@@ -12167,7 +12169,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 1.0.1），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 1.0.4），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12217,11 +12219,72 @@ var testZoom = 1, pinchDist = 0;
 <script>
 // ===== 更新公告（新的加在最上面；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
 const CHANGELOG = [
+    ['版本 1.0.4　2026/12/24', ['測試模式的小地圖依全局／藍方／紅方顯示視野']],
+    ['版本 1.0.3　2026/12/24', ['測試模式移除商店按鈕與玩家個人戰績']],
+    ['版本 1.0.2　2026/12/24', ['修正商店看不到雷電雙刀', '測試模式改為觀戰介面：雙方數據與裝備、點英雄跟隨鏡頭、切換藍方／紅方／全局視野']],
     ['版本 1.0.1　2026/12/24', ['加入公告系統！！']]
 ];
 addBtn(document.getElementById('menu-screen'), '📢 更新公告', () => openBox('<h3>更新公告</h3>' +
     CHANGELOG.map(([time, list]) => `<h4>${time}</h4><ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join('')),
     'position:absolute;top:calc(env(safe-area-inset-top, 0px) + 58px);left:50%;transform:translateX(-50%);z-index:20;white-space:nowrap;');
+</script>
+<style>
+#spec{position:fixed;inset:0;pointer-events:none;z-index:850;display:none;color:#fff;font-size:11px;}
+#spec [data-a]{pointer-events:auto;cursor:pointer;touch-action:manipulation;}
+#spec .box{background:rgba(10,18,32,.82);border-radius:6px;padding:3px 8px;}
+#spec .blue{color:#5cc8ff}#spec .red{color:#ff6b6b}
+body.spec-on #top-hud,body.spec-on #mm-roster{visibility:hidden}
+body.test-mode #btn-open-shop,body.test-mode #top-hud,body.test-mode #mm-roster{display:none!important}
+</style>
+<script>
+// ===== 測試模式：觀戰介面 =====
+var testView = 'all', followHero = null;
+(() => {
+    const el = document.createElement('div'); el.id = 'spec'; document.body.appendChild(el);
+    let open = true, hidden = false, list = [];
+    const k = n => n >= 1000 ? (n / 1000).toFixed(1) + 'k' : Math.floor(n);
+    const nm = h => HERO_DB[h.heroKey].name;
+    const side = t => list.filter(h => h.team === t);
+    const sum = (t, f) => side(t).reduce((a, h) => a + f(h), 0);
+    const towers = t => entities.filter(e => e instanceof Building && e.type === 'tower' && e.team !== t && !e.alive).length;
+    const card = h => `<div class="box" data-a="f${list.indexOf(h)}" style="margin-bottom:4px;width:96px;border:1px solid ${followHero === h ? '#f3c654' : 'transparent'}">
+        <b class="${h.team}">${nm(h)}</b> Lv${h.level}<div style="height:4px;background:#333"><div style="height:4px;background:#22c55e;width:${h.alive ? Math.max(0, h.hp / h.maxHp * 100) : 0}%"></div></div>${h.alive ? '' : '復活 ' + Math.ceil(h.respawnTimer)}</div>`;
+    const row = h => `<div data-a="f${list.indexOf(h)}" style="white-space:nowrap"><b class="${h.team}">${nm(h)}</b> ${h.kills}/${h.deaths}/${h.assists}　💰${k(h.goldTotal || 300)}　${h.inventory.map(i => ((ITEM_DB[i] || {}).name || '').slice(0, 2)).join(' ') || '—'}</div>`;
+    const b = (a, t, on) => `<span class="box" data-a="${a}" style="display:inline-block;margin-left:4px;padding:6px 10px;${on ? 'background:#3b6fd4' : ''}">${t}</span>`;
+    function draw() {
+        list = entities.filter(e => e instanceof Hero);
+        const t = Math.floor(gameTimeSeconds), time = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+        const tools = `<div style="position:absolute;right:62px;top:52px">${b('out', '－')}${b('in', '＋')}${b('hide', hidden ? '顯示' : '隱藏')}</div>`;
+        el.innerHTML = hidden ? tools : `${tools}
+        <div class="box" style="position:absolute;left:50%;top:6px;transform:translateX(-50%);font-size:13px;white-space:nowrap">
+            <span class="blue">🗼${towers('blue')}　💰${k(sum('blue', h => h.goldTotal || 300))}　<b>${sum('blue', h => h.kills)}</b></span>　${time}　
+            <span class="red"><b>${sum('red', h => h.kills)}</b>　💰${k(sum('red', h => h.goldTotal || 300))}　🗼${towers('red')}</span></div>
+        <div style="position:absolute;left:8px;top:62%">${side('blue').map(card).join('')}</div>
+        <div style="position:absolute;right:8px;top:28%">${side('red').map(card).join('')}</div>
+        <div style="position:absolute;left:50%;bottom:4px;transform:translateX(-50%);text-align:center">
+            <span class="box" data-a="open" style="padding:3px 18px">${open ? '▼' : '▲'}</span>
+            ${open ? `<div class="box" style="display:flex;gap:18px;text-align:left"><div>${side('blue').map(row).join('')}</div><div>${side('red').map(row).join('')}</div></div>` : ''}</div>
+        <div style="position:absolute;right:8px;bottom:8px">${b('vblue', '藍方', testView === 'blue')}${b('vred', '紅方', testView === 'red')}${b('vall', '全局', testView === 'all')}</div>`;
+    }
+    el.addEventListener('pointerdown', e => {
+        const t = e.target.closest('[data-a]'); if (!t) return;
+        e.preventDefault(); e.stopPropagation();
+        const a = t.dataset.a;
+        if (a[0] === 'f') followHero = followHero === list[+a.slice(1)] ? null : list[+a.slice(1)];
+        else if (a[0] === 'v') testView = a.slice(1);
+        else if (a === 'open') open = !open;
+        else if (a === 'hide') hidden = !hidden;
+        else testZoom = Math.max(0.35, Math.min(2.5, testZoom * (a === 'in' ? 1.25 : 0.8)));
+        draw();
+    });
+    const follow = () => { if (testMode && followHero) { testCam.x = followHero.x; testCam.y = followHero.y; } requestAnimationFrame(follow); };
+    follow();
+    setInterval(() => {
+        const on = testMode && isRunning;
+        el.style.display = on ? 'block' : 'none'; document.body.classList.toggle('spec-on', on);
+        if (on) draw(); else { followHero = null; testView = 'all'; }
+    }, 300);
+})();
 </script>
 </body>
 </html>
