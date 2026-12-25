@@ -2170,7 +2170,7 @@ const HERO_DB = {
     },
     'haike': {
         name: '亥犽', type: '射手 / 飛鏢', role: 'shooter', baseHp: 7800, hpGrowth: 285,
-        atk: 96, atkGrowth: 30, atkInterval: 0.3, atkRecovery: 0.1, range: 240,
+        atk: 80, atkGrowth: 30, atkInterval: 0.4, atkRecovery: 0.15, range: 240,
         skillConfig: { 1: { type: 'direction', range: 240, width: 30 }, 2: { type: 'direction', range: 150, width: 40 }, 3: { type: 'direction', range: 150, width: 40 } }
     },
     'aili': {
@@ -5018,7 +5018,7 @@ function sjEndChain(h) {
     if (h.statusDuration > 100) h.setStatus('', 0);   // 清掉待命提示
     if (ch.count === 0) { h.setStatus('', 0); return; }   // 一次都沒位移就取消，不進冷卻
     let cds = sjCds(h);
-    let full = Math.max(10, 50 - (sjLv(h, 3) - 1) * 5) * (1 - (h.equipBonuses.cdr || 0));   // 大招冷卻 50（每級 -5）
+    let full = Math.max(10, 30 - (sjLv(h, 3) - 1) * 1) * (1 - (h.equipBonuses.cdr || 0));   // 大招冷卻 30（每級 -1）
     if (ch.count >= 3) {   // 3～5 次：進入冷卻並起飛，每層風煞減 0.5 秒冷卻
         cds[3] = Math.max(0, full - 0.5 * (h.sjWind || 0));
         h.sjWind = 0;
@@ -5133,7 +5133,7 @@ function sjWorldTick() {
                 if (Math.hypot(t.x - b.x, t.y - b.y) <= t.radius + 10) {
                     let cnt = (b.owner.sjHits && b.owner.sjHits.get(t)) || 0;
                     if (b.owner.sjHits) b.owner.sjHits.set(t, cnt + 1);
-                    let d = calcRandomDmg((700 + (sjLv(b.owner, 3) - 1) * 30 + b.mAtk * 0.3) * Math.max(0, 1 - 0.1 * cnt));   // 大招每顆法球：700（每級 +30）+ 30% 魔攻；重複命中每次 -10% 傷害
+                    let d = calcRandomDmg((750 + (sjLv(b.owner, 3) - 1) * 30 + b.mAtk * 0.3) * Math.max(0, 1 - 0.1 * cnt));   // 大招每顆法球：750（每級 +30）+ 30% 魔攻；重複命中每次 -10% 傷害
                     t.takeDamage(d, b.team, 'magical', b.owner);
                     sageAddStack(b.owner);   // 賢者領域：大招羽毛命中也疊層
                     damageTexts.push({ x: t.x, y: t.y - 40, value: `${Math.floor(d)}`, color: '#c084fc', life: 0.8 });
@@ -6749,7 +6749,7 @@ function zxArrowTick() {
             }
         }
         a.x += a.dx * a.speed; a.y += a.dy * a.speed; a.d += a.speed;
-        if (!a.ball) skillEffects.push({ x: a.x, y: a.y, life: 0.12, size: 9, color: a.color || 'rgba(186, 230, 253, 0.95)', team: a.team });
+        if (!a.ball && a.owner.heroKey !== 'zhuxing') skillEffects.push({ x: a.x, y: a.y, life: 0.12, size: 9, color: a.color || 'rgba(186, 230, 253, 0.95)', team: a.team });
         let stop = false;
         for (const e of entities) {
             if (!e.alive || e.team === a.team || e.isUntargetable || e.suStealth || a.hit.has(e) || e instanceof Building) continue;
@@ -8054,7 +8054,7 @@ function alCastS1(h, dx, dy) {   // 迴旋鏢：往返路徑上的敵人受傷�
     const lv = alLv(h, 1), hit = new Set();
     const onHit = (a, e) => {
         if (hit.has(e)) return false; hit.add(e);
-        e.takeDamage(calcRandomDmg(400 + (lv - 1) * 60 + h.getEffectiveAtk() * 1.2), h.team, 'physical', h);
+        e.takeDamage(calcRandomDmg(600 + (lv - 1) * 80 + h.getEffectiveAtk() * 1.4), h.team, 'physical', h);
         applyEquipmentSkillHitBonus(h, e);
         alKnockup(e, 0.3);
         if (e instanceof Hero) alHeroHit(h);
@@ -8986,6 +8986,13 @@ zaFx.push({ type: 'rune', h: player, x: px, y: py, t: 0, dur: 2, r: 75 });
         if (enh) player.xyEnergy -= 100;
         player.xyEnhType = skillId;   // 使用技能後下一次普攻變強普；強普不可疊加，以最後使用的技能為準
         player.xyEnhBoost = enh;      // 只有「被強化過的技能」給的強普，爆炸時才會刷新技能
+        {   // 玄羸技能特效：強化版金色並多一圈
+            const me = player, g = Math.atan2(dirY, dirX), c = enh ? '251,191,36' : '56,189,248';
+            if (enh) zaAdd('stars', me, 0.6, { r: 60, c: c });
+            if (skillId === 1) { zaAdd('dash', me, 0.45, { c: c }); zaAdd('line', me, 0.45, { ang: g, len: 150, w: enh ? 70 : 50, c: c }); }
+            else if (skillId === 2) zaAdd('dash', me, 0.4, { c: c });
+            else { zaAdd('gather', me, 0.4, { r: 150, c: c }); gameTimeout(() => { if (me.alive) zaAdd('shock', me, 0.65, { r: 150, c: c, big: enh }); }, 400); }
+        }
         if (skillId === 1) {
             skillCooldowns[1] = 11 * cdrMult;
             let ox = player.x, oy = player.y;
@@ -9431,6 +9438,7 @@ zaFx.push({ type: 'rune', h: player, x: px, y: py, t: 0, dur: 2, r: 75 });
 
     if (heroKey === 'florentino') {
         if (skillId === 1) {
+            zaAdd('throw', player, 0.3, { ang: Math.atan2(dirY, dirX), c: '244,114,182' }); zaAdd('petal', player, 0.45, { r: 40 });
             skillCooldowns[1] = Math.max(2.5, 7.0 - (sLv - 1) * 0.3) * cdrMult;
             let dmg = calcRandomDmg(500 + (sLv - 1) * 20 + pAtkBonus * 0.2);
             let startX = player.x, startY = player.y;
@@ -9468,6 +9476,12 @@ zaFx.push({ type: 'rune', h: player, x: px, y: py, t: 0, dur: 2, r: 75 });
             let trueDmg = calcRandomDmg(300 + (sLv - 1) * 20 + pAtkBonus * 0.1 + targetEnemy.maxHp * hpPct + (stg === 2 ? targetEnemy.maxHp * 0.02 : 0));
             targetEnemy.takeDamage(trueDmg, player.team, 'true', player);
             applyEquipmentSkillHitBonus(player, targetEnemy);
+            // 指定敵人周邊半徑 30 的敵人一起受傷
+            zxEnemyList(player.team, targetEnemy.x, targetEnemy.y, 30).filter(e => e !== targetEnemy).forEach(e => {
+                e.takeDamage(calcRandomDmg(300 + (sLv - 1) * 20 + pAtkBonus * 0.1 + e.maxHp * hpPct + (stg === 2 ? e.maxHp * 0.02 : 0)), player.team, 'true', player);
+            });
+            zaFx.push({ type: 'arc', h: player, x: targetEnemy.x, y: targetEnemy.y, t: 0, dur: 0.35, ang: Math.atan2(targetEnemy.y - player.y, targetEnemy.x - player.x), r: 45, c: '244,114,182' });
+            zaFx.push({ type: 'petal', h: player, x: targetEnemy.x, y: targetEnemy.y, t: 0, dur: 0.55, r: 30 + targetEnemy.radius });
             damageTexts.push({ x: targetEnemy.x, y: targetEnemy.y - 40, value: `${Math.floor(trueDmg)}`, color: '#f472b6', life: 0.9 });
 
             if (stg === 1 && targetEnemy instanceof Hero) {
@@ -9505,6 +9519,7 @@ zaFx.push({ type: 'rune', h: player, x: px, y: py, t: 0, dur: 2, r: 75 });
                 skillCooldowns[2] = 5.0;
             }
         } else if (skillId === 3) {
+            zaAdd('gather', player, 0.5, { r: 75, c: '244,114,182' }); { const me = player; gameTimeout(() => { if (me.alive) { zaAdd('petal', me, 0.8, { r: 180 }); zaAdd('dash', me, 0.3, { c: '244,114,182' }); } }, 650); }
             skillCooldowns[3] = Math.max(6.0, 20.0 - (sLv - 1) * 2.0) * cdrMult;
             player.isCastingAction = true;
             player.isDamageReduced = true;
@@ -12152,7 +12167,7 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.1.4）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.1.9）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center">${session ? '<button id="acc-change" style="padding:8px 16px">修改密碼</button> ' : ''}<button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
@@ -12232,7 +12247,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 1.1.4），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 1.1.9），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12282,7 +12297,7 @@ var testZoom = 1, pinchDist = 0;
 <script>
 // ===== 更新公告（只保留最新一版；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
 const CHANGELOG = [   // 只放最新版本
-    ['版本 1.1.4　2026/12/25', ['納克羅斯、達爾西、龍馬新增技能特效']]
+    ['版本 1.1.9　2026/12/25', ['愛里一技能傷害：600（+80）+140% 物攻', '亥犽普攻間隔/硬直改為 0.4/0.15，基礎傷害 96 → 80', '颯枷大招法球基礎傷害 750，冷卻改為 30（-1）']]
 ];
 addBtn(document.getElementById('menu-screen'), '📢 更新公告', () => openBox('<h3>更新公告</h3>' +
     CHANGELOG.map(([time, list]) => `<h4>${time}</h4><ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join('')),
@@ -12488,12 +12503,33 @@ function zaDraw() {
     const rune = (x, y, R, al) => { ctx.save(); ctx.translate(x, y); ring(R, 0, Math.PI * 2, `rgba(192,132,252,${al})`, 3); ring(R * 0.7, now * 3, 4.8, `rgba(129,140,248,${al})`, 3);
         ctx.rotate(-now * 2); ctx.strokeStyle = `rgba(233,213,255,${al})`; ctx.lineWidth = 2; for (let i = 0; i < 2; i++) { ctx.strokeRect(-R * 0.6, -R * 0.6, R * 1.2, R * 1.2); ctx.rotate(Math.PI / 4); } ctx.restore(); };
     dxZones.forEach(z => rune(z.x, z.y, z.r, 0.9));
+    const petals = (x, y, R, spin, al, n) => { for (let i = 0; i < n; i++) { const g = spin + i * Math.PI * 2 / n; ctx.save(); ctx.translate(x + Math.cos(g) * R, y + Math.sin(g) * R); ctx.rotate(g);
+        ctx.fillStyle = `rgba(244,114,182,${al})`; ctx.beginPath(); ctx.ellipse(0, 0, 9, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); } };
+    florentFlowers.forEach(f => petals(f.x, f.y, 17, now * 2.5, 0.85, 5));
+    const star = (x, y, R, rot, color) => { ctx.fillStyle = color; ctx.beginPath(); for (let i = 0; i < 10; i++) { const g = rot + i * Math.PI / 5, d = i % 2 ? R * 0.45 : R; ctx[i ? 'lineTo' : 'moveTo'](x + Math.cos(g) * d, y + Math.sin(g) * d); } ctx.fill(); };
+    zxArrows.forEach(q => { if (q.owner.heroKey !== 'zhuxing') return;   // 逐星的箭：光尾＋箭頭＋星屑
+        const c = q.owner.zxStance === 'near' ? '165,180,252' : '253,224,71', L = Math.max(34, q.width);
+        ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(Math.atan2(q.dy, q.dx));
+        ctx.strokeStyle = `rgba(${c},0.35)`; ctx.lineWidth = q.width * 0.5; ctx.beginPath(); ctx.moveTo(-L * 2, 0); ctx.lineTo(0, 0); ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(8, 0); ctx.stroke();
+        ctx.fillStyle = `rgb(${c})`; ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(0, -9); ctx.lineTo(4, 0); ctx.lineTo(0, 9); ctx.fill();
+        star(-L * 1.4, Math.sin(now * 20 + q.x) * 8, 5, now * 6, `rgba(${c},0.9)`); ctx.restore(); });
+    xyOrbs.forEach(o => { trail(o, '251,146,60', 11); ctx.save(); ctx.translate(o.x, o.y); ring(10, now * 12, 4, 'rgba(56,189,248,0.95)', 3); ctx.restore(); });   // 狐火法球
     entities.forEach(h => {   // 持續型：亥犽大招旋風、愛里的「龍」
         if (!h.alive || (camOverride && !isVisibleToTeam(h, player.team))) return;
         ctx.save(); ctx.translate(h.x, h.y);
         if (h.heroKey === 'haike' && h.haChannel) for (let i = 0; i < 4; i++) { ring(45, now * 9 + i * Math.PI / 2, 0.9, 'rgba(251,146,60,0.9)', 6); ring(70, -now * 6 + i * Math.PI / 2, 0.6, 'rgba(253,224,71,0.7)', 3); }
         if (h.heroKey === 'sajia' && h.sjChain) for (let i = 0; i < 3; i++) ring(34, now * 8 + i * 2.1, 1.3, 'rgba(167,139,250,0.95)', 5);
         if (h.heroKey === 'sajia' && h.sjFlight) for (let i = 0; i < 5; i++) ring(40 + i * 12, now * (8 - i) + i, 1.6, `rgba(167,139,250,${0.9 - i * 0.14})`, 5);
+        if (h.heroKey === 'florentino' && (h.florentinoUltTimer || 0) > 0) { petals(0, 0, 42, now * 3, 0.9, 8); ring(52, -now * 4, 4, 'rgba(251,207,232,0.8)', 3); }
+        if (h.heroKey === 'zhuxing') {   // 月相光弧（遠月金、近月藍紫）＋蓄力光環
+            const c = h.zxStance === 'near' ? '165,180,252' : '253,224,71';
+            ring(38, now * 2.5, 2.4, `rgba(${c},0.85)`, 4); star(Math.cos(now * 2.5) * 38, Math.sin(now * 2.5) * 38, 7, now * 4, `rgb(${c})`);
+            const ch = h.zxUlt && h.zxUlt.charge; if (ch) { const q = Math.min(1, ch.t / 2); ring(90 - 50 * q, -now * 8, Math.PI * 2 * q, `rgba(${c},0.95)`, 3 + 6 * q); for (let i = 0; i < 6; i++) star(Math.cos(now * 5 + i) * (90 - 60 * q), Math.sin(now * 5 + i) * (90 - 60 * q), 5, now, `rgb(${c})`); }
+        }
+        if (h.heroKey === 'xuanying' && (h.xyEnergy || 0) >= 100) for (let i = 0; i < Math.min(3, Math.floor(h.xyEnergy / 100)); i++) {   // 能量每 100 一團狐火
+            const g = now * 3 + i * Math.PI * 2 / 3, x = Math.cos(g) * 40, y = Math.sin(g) * 40;
+            ctx.fillStyle = 'rgba(251,191,36,0.9)'; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.moveTo(x - 6, y); ctx.lineTo(x, y - 17); ctx.lineTo(x + 6, y); ctx.fill(); }
         if (h.heroKey === 'aili') for (let i = 0; i < (h.alDragon || 0); i++) { const g = now * 4 + i * Math.PI;
             for (let j = 0; j < 6; j++) { ctx.fillStyle = `rgba(52,211,153,${1 - j * 0.16})`; ctx.beginPath(); ctx.arc(Math.cos(g - j * 0.22) * 38, Math.sin(g - j * 0.22) * 38, 7 - j, 0, Math.PI * 2); ctx.fill(); } }
         ctx.restore();
@@ -12511,6 +12547,11 @@ function zaDraw() {
             ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 9 * a + 1; const L = 50 * Math.min(1, k * 3);
             [0.8, -0.8].forEach(g => { ctx.beginPath(); ctx.moveTo(-Math.cos(g) * L, -Math.sin(g) * L); ctx.lineTo(Math.cos(g) * L, Math.sin(g) * L); ctx.stroke(); });
             ring(20 + 40 * k, 0, Math.PI * 2, `rgba(52,211,153,${a})`, 4);
+        } else if (f.type === 'stars') {   // 星爆
+            const R = f.r * Math.min(1, k * 2.5); ring(R, 0, Math.PI * 2, `rgba(${f.c},${a})`, 8 * a + 1); ring(R * 0.55, 0, Math.PI * 2, `rgba(255,255,255,${a})`, 2);
+            for (let i = 0; i < 9; i++) { const g = i * 0.7 + k * 2; star(Math.cos(g) * R * 0.8, Math.sin(g) * R * 0.8, 9 * a + 2, g, `rgba(${f.c},${a})`); }
+        } else if (f.type === 'petal') {   // 花瓣爆散
+            petals(0, 0, f.r * Math.min(1, k * 2), k * 3, a, 10); ring(f.r * Math.min(1, k * 2), 0, Math.PI * 2, `rgba(251,207,232,${a})`, 5 * a + 1);
         } else if (f.type === 'arc') {   // 弧形斬
             ctx.rotate(f.ang); for (let i = 0; i < 3; i++) ring(f.r - i * 14, -1.3 + k, 1.8, `rgba(${i ? f.c : '255,255,255'},${a * (1 - i * 0.25)})`, (12 - i * 3) * a + 1);
         } else if (f.type === 'line') {   // 長形斬擊
@@ -12562,6 +12603,20 @@ function zaDraw() {
     suPlaceSentinel = wrap(suPlaceSentinel, h => zaAdd('pulse', h, 1, { r: 150 }));
     sjDash = wrap(sjDash, h => zaAdd('dash', h, 0.45, { c: '167,139,250' }));
     sjExplode = wrap(sjExplode, (o, x, y, rad) => zaFx.push({ type: 'shock', h: o, x, y, t: 0, dur: 0.6, r: Math.max(50, rad), c: '167,139,250' }));
+    const zc = h => h.zxStance === 'near' ? '165,180,252' : '253,224,71';
+    const zhook = (fn, id, play) => function (h, dx, dy) {
+        const cd = zxCds(h)[id], n = zxArrows.length, dashing = h.isDashing;
+        const out = fn.apply(this, arguments);
+        if (zxCds(h)[id] > cd || zxArrows.length > n || (!dashing && h.isDashing)) play(h, Math.atan2(dy, dx));
+        return out;
+    };
+    zxCastS1 = zhook(zxCastS1, 1, (h, g) => { zaAdd('dash', h, 0.4, { c: zc(h) }); zaAdd('arc', h, 0.4, { ang: g, r: 55, c: zc(h) }); });
+    zxCastS2 = zhook(zxCastS2, 2, (h, g) => { zaAdd('throw', h, 0.3, { ang: g, c: zc(h) }); zaAdd('stars', h, 0.45, { r: 50, c: zc(h) }); });
+    zxCastS3 = zhook(zxCastS3, 3, (h, g) => { zaAdd('stars', h, 0.6, { r: 90, c: zc(h) }); zaAdd('throw', h, 0.4, { ang: g, c: zc(h) }); });
+    const ringFx = zxRing;
+    zxRing = function (h, x, y, rad) { if (h.heroKey === 'zhuxing') zaFx.push({ type: 'stars', h, x, y, t: 0, dur: 0.5, r: rad, c: zc(h) }); return ringFx.apply(this, arguments); };
+    const xyHit = xyEnhancedAttack;
+    xyEnhancedAttack = function (h, t) { zaAdd('dash', h, 0.35, { c: '251,191,36' }); zaFx.push({ type: 'shock', h, x: t.x, y: t.y, t: 0, dur: 0.6, r: 60, c: '251,146,60' }); return xyHit.apply(this, arguments); };
     const enh = alEnhHit;
     alEnhHit = function (h, t) { zaAdd('slash', t, 0.4); return enh.apply(this, arguments); };
 })();
