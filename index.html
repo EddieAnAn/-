@@ -2478,6 +2478,7 @@ function bpAiChoose(seat, pool) {
         enemy.forEach(f => { v += counters(k, f) - counters(f, k) * 0.7; });   // 多 counter、少被 counter
         if (role(k) === 'tank') v += ally.some(x => role(x) === 'tank') ? -1.5 : 1;   // 陣容仍盡量一坦一射
         if (role(k) === 'shooter') v += ally.some(x => role(x) === 'shooter') ? -1.5 : 1;
+        if (ctrl(k) && !ally.some(x => ctrl(x))) v += 2;   // 隊上還沒控制角就優先拿一隻
         return v;
     };
     const top = pool.map(k => ({ k, v: score(k) })).sort((x, y) => y.v - x.v).slice(0, 3);
@@ -6104,6 +6105,24 @@ function aiNotifyCast(caster, skillId, dx, dy) {   // 有人放技能：在瞄�
     });
 }
 function aiShuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
+function aiAdaptPlan(h, plan, foes, magicHeroes) {   // 依敵方陣容調整出裝
+    if (!foes.length) return plan;
+    const role = h.heroData.role, mage = role === 'mage' || magicHeroes.includes(h.heroKey);
+    const cat = id => (ITEM_DB[id] || {}).category;
+    const has = roles => foes.some(f => roles.includes(f.heroData.role));
+    let p = plan.slice();
+    if (role !== 'tank' && !has(['assassin', 'mage'])) {   // 敵方沒爆發角：防裝換攻擊裝
+        const extra = (mage ? ['soul_book', 'lich_crown', 'sacred_tome', 'devil_smile'] : ['king_of_swords', 'saint_sword', 'soul_blade', 'morning_star', 'reaper_scythe']).filter(id => !p.includes(id));
+        p = p.map(id => cat(id) === 'defense' ? (extra.shift() || id) : id);
+    }
+    if (role !== 'tank' && !has(['tank'])) {   // 敵方沒坦克：優先破陣／爆裂
+        const core = mage ? 'burst_staff' : 'piercing_spear';
+        p = [p[0], core].concat(p.slice(1).filter(id => id !== core));
+    }
+    const ctrlCount = foes.reduce((a, f) => a + Object.values(AI_SKILL_TAGS[f.heroKey] || {}).filter(t => t.ctrl).length, 0);
+    if (ctrlCount > foes.length) p = ['gilded_greaves'].concat(p.filter(id => cat(id) !== 'movement'));   // 控制多：先出聖騎士之靴
+    return p.slice(0, 6);
+}
 function aiBuildPlanFor(h) {   // 依 AI 等級決定出裝
     const lv = (aiProfOf(h), h.aiLevel);
     const foesAll = entities.filter(e => e instanceof Hero && e.team !== h.team);
@@ -6137,6 +6156,7 @@ function aiBuildPlanFor(h) {   // 依 AI 等級決定出裝
         const slots = profB.specBuild ? (lv >= 11 ? [5, 4] : [5]) : (lv >= 9 ? [5, 4, 3] : (lv === 8 ? [5, 4] : [5]));   // 專屬出裝只換最後 1–2 格，保留核心
         slots.forEach((slot, i) => { if (!plan.includes(picks[i])) plan[slot] = picks[i]; });
     }
+    if (lv >= 4) plan = aiAdaptPlan(h, plan, foesAll, AI_MAGIC_HEROES);
     h._aiPlanKey = key; h._aiPlan = plan;
     return plan;
 }
@@ -11749,7 +11769,8 @@ function gameLoopCore() {
         ctx.restore();
     }
 
-    for (let i = attackEffects.length - 1; i >= 0; i--) {
+    xwDraw();
+        for (let i = attackEffects.length - 1; i >= 0; i--) {
         let af = attackEffects[i];
         af.life -= 1 / 60;
         if (af.life <= 0) { attackEffects.splice(i, 1); continue; }
@@ -12024,6 +12045,11 @@ return {
             }
             if (b.token !== token) fail('請重新登入', 401);
             if (path === '/load') return reply({ data: (await read(env)).db.users[key]?.data });
+            if (path === '/password') {
+                if (String(b.pw).length < 6) fail('密碼至少 6 碼');
+                const salt = crypto.randomUUID(), hash = await hashPw(String(b.pw), salt);
+                return reply(await update(env, db => { if (!db.users[key]) fail('帳號不存在'); Object.assign(db.users[key], { salt, hash }); return { ok: true }; }));
+            }
             if (path === '/save') return reply(await update(env, db => { if (db.users[key] && data) db.users[key].data = data; return { ok: true }; }));
             if (path === '/match') return reply(await update(env, db => {
                 const g = db.global, ok = k => /^[a-z]{2,20}$/.test(k);
@@ -12112,12 +12138,20 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.0.7）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
-        <p style="text-align:center"><button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.0.9）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+        <p style="text-align:center">${session ? '<button id="acc-change" style="padding:8px 16px">修改密碼</button> ' : ''}<button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
         const back = document.createElement('button'); back.textContent = '← 全服勝率'; back.onclick = openSettings;
         document.getElementById('acc-close').parentNode.parentNode.appendChild(back);
+    };
+    if (session) document.getElementById('acc-change').onclick = () => {
+        openBox('<h3>修改密碼</h3><p><input id="acc-new" type="password" placeholder="新密碼（至少 6 碼）"></p><button id="acc-ok">確定</button><p id="acc-msg"></p>');
+        document.getElementById('acc-ok').onclick = async () => {
+            const msg = document.getElementById('acc-msg');
+            try { await api('/password', { ...session, pw: document.getElementById('acc-new').value }); msg.textContent = '密碼已修改'; }
+            catch (e) { msg.textContent = e.message; }
+        };
     };
     document.getElementById('acc-auth').onclick = () => {
         if (session) { localStorage.removeItem(SESSION_KEY); location.reload(); } else openLogin();
@@ -12184,7 +12218,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 1.0.7），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 1.0.9），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12234,7 +12268,7 @@ var testZoom = 1, pinchDist = 0;
 <script>
 // ===== 更新公告（只保留最新一版；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
 const CHANGELOG = [   // 只放最新版本
-    ['版本 1.0.7　2026/12/24', ['循衛：累積 3 層斧勢即可強化技能（消耗 3 層）', '調整循衛、比洛爾的 AI 出裝']]
+    ['版本 1.0.9　2026/12/25', ['循衛新增技能動畫']]
 ];
 addBtn(document.getElementById('menu-screen'), '📢 更新公告', () => openBox('<h3>更新公告</h3>' +
     CHANGELOG.map(([time, list]) => `<h4>${time}</h4><ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join('')),
@@ -12307,6 +12341,50 @@ var testView = 'all', followHero = null;
 <script>
 // ===== 34. 循衛 =====
 const XW_NEED = 3;   // 幾層斧勢會強化技能
+var xwFx = [];
+function xwAnim(type, h, o) { xwFx.push(Object.assign({ type, h, x: h.x, y: h.y, t: 0 }, o)); }
+function xwDraw() {
+    xwFx = xwFx.filter(f => (f.t += 1 / 60) < f.dur && (f.type !== 'charge' || f.h.alive));
+    xwFx.forEach(f => {
+        const k = f.t / f.dur, col = f.enh ? '239,68,68' : '249,115,22';
+        const x = f.type === 'charge' ? f.h.x : f.x, y = f.type === 'charge' ? f.h.y : f.y;
+        ctx.save(); ctx.translate(x, y); ctx.lineCap = 'round';
+        const axe = (ang, len) => {   // 巨斧：斧柄＋斧刃
+            ctx.save(); ctx.rotate(ang);
+            ctx.strokeStyle = '#a16207'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(len, 0); ctx.stroke();
+            ctx.fillStyle = f.enh ? '#fca5a5' : '#e5e7eb'; ctx.strokeStyle = `rgb(${col})`; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(len - 18, 0); ctx.quadraticCurveTo(len - 6, 34, len + 16, 20); ctx.quadraticCurveTo(len + 6, 0, len - 2, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.restore();
+        };
+        const cracks = (R, n) => {
+            ctx.strokeStyle = `rgba(69,26,3,${1 - k})`; ctx.lineWidth = 4;
+            for (let i = 0; i < n; i++) { const a = i * Math.PI * 2 / n; ctx.beginPath(); ctx.moveTo(0, 0);
+                [0.35, 0.65, 1].forEach((d, j) => { const b = a + (j % 2 ? 0.16 : -0.12); ctx.lineTo(Math.cos(b) * R * d, Math.sin(b) * R * d); }); ctx.stroke(); }
+        };
+        if (f.type === 'charge') {   // 蓄力：範圍提示、收縮光環、舉斧
+            ctx.fillStyle = `rgba(${col},${0.12 + 0.18 * k})`; ctx.strokeStyle = `rgba(${col},0.8)`; ctx.lineWidth = 2;
+            if (f.skill === 1) { ctx.save(); ctx.rotate(f.ang); ctx.fillRect(0, -50, 150, 100); ctx.strokeRect(0, -50, 150, 100); ctx.restore(); }
+            else { ctx.beginPath(); ctx.arc(f.tx - x || 0, f.ty - y || 0, f.R, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+            ctx.strokeStyle = `rgba(253,224,71,${k})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, 25 + 60 * (1 - k), 0, Math.PI * 2); ctx.stroke();
+            axe(f.ang - 2.4 * k, 55);
+        } else if (f.type === 'slash') {   // 重劈：揮斧弧光＋直線裂地
+            ctx.rotate(f.ang);
+            ctx.fillStyle = `rgba(${col},${0.55 * (1 - k)})`; ctx.fillRect(0, -50, 150 * Math.min(1, k * 3), 100);
+            ctx.strokeStyle = `rgba(255,247,237,${1 - k})`; ctx.lineWidth = 16 * (1 - k) + 2;
+            ctx.beginPath(); ctx.arc(0, 0, 110, -1.3, -1.3 + 2.6 * Math.min(1, k * 2.5)); ctx.stroke();
+            ctx.strokeStyle = `rgba(69,26,3,${1 - k})`; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(20, 0); [50, 80, 115, 150].forEach((d, i) => ctx.lineTo(d, i % 2 ? 10 : -10)); ctx.stroke();
+            axe(-1.3 + 1.6 * Math.min(1, k * 2.5), 80);
+        } else {   // 砸地：衝擊波＋放射裂痕
+            const R = f.R * Math.min(1, k * 2.5);
+            ctx.fillStyle = `rgba(${col},${0.45 * (1 - k)})`; ctx.strokeStyle = `rgba(253,224,71,${1 - k})`; ctx.lineWidth = 8 * (1 - k) + 1;
+            ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(0, 0, R * 0.6, 0, Math.PI * 2); ctx.stroke();
+            cracks(f.R, f.enh ? 12 : 8);
+            if (k < 0.4) axe(Math.PI / 2, 60);
+        }
+        ctx.restore();
+    });
+}
 function xwGain(h, n) { h.xwN = Math.min(6, (h.xwN || 0) + n); h.xwUntil = gameTimeSeconds + 6; }
 setInterval(() => entities.forEach(h => { if (h.heroKey === 'xunwei' && (!h.alive || gameTimeSeconds > (h.xwUntil || 0))) h.xwN = 0; }), 100);
 function xwCast(h, id, dx, dy, dist, lv, cdr, bonusAtk, cds) {
@@ -12328,21 +12406,22 @@ function xwCast(h, id, dx, dy, dist, lv, cdr, bonusAtk, cds) {
         if (list.length) xwGain(h, 1);
         return heroes;
     };
+    const ang = Math.atan2(dy, dx), jump = Math.max(0, Math.min(180, dist ?? 180));
+    xwAnim('charge', h, { dur: wait, skill: id, ang, enh, R: id === 2 ? (enh ? 220 : 180) : 200, tx: id === 3 ? h.x + dx * jump : undefined, ty: id === 3 ? h.y + dy * jump : undefined });
     const around = (x, y, r) => zxEnemyList(h.team, x, y, r);
-    const ring = (x, y, r) => skillEffects.push({ x, y, radius: r, color: 'rgba(249,115,22,0.35)', life: 0.25 });
     const extraP = e => (e.equipBonuses && e.equipBonuses.pDef) || 0, extraM = e => (e.equipBonuses && e.equipBonuses.mDef) || 0;
     gameTimeout(() => {
         if (!ok()) return;
         if (id === 1) {
             const list = around(h.x, h.y, 200).filter(e => { const x = e.x - h.x, y = e.y - h.y, f = x * dx + y * dy;
                 return f >= -e.radius && f <= 150 + e.radius && Math.abs(x * dy - y * dx) <= 50 + e.radius; });
-            for (let i = 25; i <= 150; i += 25) ring(h.x + dx * i, h.y + dy * i, 30);
+            xwAnim('slash', h, { dur: 0.55, ang, enh });
             hit(list, 450 + 55 * L + atk, e => {
                 if (enh) e.takeDamage(e.maxHp * (extraP(e) > 200 ? 0.10 : 0.08), h.team, 'true', h);
                 e.xwShred = gameTimeSeconds + 3; slow(e, enh ? 0.6 : 0.5, enh ? 1 : 2);
             });
         } else if (id === 2) {
-            const R = enh ? 220 : 180, list = around(h.x, h.y, R); ring(h.x, h.y, R);
+            const R = enh ? 220 : 180, list = around(h.x, h.y, R); xwAnim('smash', h, { dur: 0.65, R, enh });
             const heroes = hit(list, 350 + 45 * L + atk * 0.8, e => {
                 if (enh) e.takeDamage(e.maxHp * (e.maxHp > h.maxHp ? 0.09 : 0.06), h.team, 'true', h);
                 e.applyStun(enh ? 0.75 : 0.4, enh ? '擊飛' : '暈眩');
@@ -12354,11 +12433,11 @@ function xwCast(h, id, dx, dy, dist, lv, cdr, bonusAtk, cds) {
             h.startDash(c.x, c.y, 30);
             gameTimeout(() => {
                 if (!ok()) return;
-                ring(h.x, h.y, 200);
+                xwAnim('smash', h, { dur: 0.6, R: 200 });
                 if (hit(around(h.x, h.y, 200), 600 + 100 * L + atk * 1.2)) xwGain(h, 2);
                 if (enh) gameTimeout(() => {
                     if (!ok()) return;
-                    ring(h.x, h.y, 200);
+                    xwAnim('smash', h, { dur: 0.8, R: 200, enh: true });
                     const heroes = around(h.x, h.y, 200).filter(e => e instanceof Hero);
                     heroes.forEach(e => {
                         e.takeDamage(e.maxHp * ((extraP(e) + extraM(e) > 300 ? 0.16 : 0.12) + 0.02), h.team, 'true', h);
