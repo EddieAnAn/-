@@ -2170,7 +2170,7 @@ const HERO_DB = {
     },
     'haike': {
         name: '亥犽', type: '射手 / 飛鏢', role: 'shooter', baseHp: 7800, hpGrowth: 285,
-        atk: 106, atkGrowth: 30, atkInterval: 0.3, atkRecovery: 0.1, range: 240,
+        atk: 96, atkGrowth: 30, atkInterval: 0.3, atkRecovery: 0.1, range: 240,
         skillConfig: { 1: { type: 'direction', range: 240, width: 30 }, 2: { type: 'direction', range: 150, width: 40 }, 3: { type: 'direction', range: 150, width: 40 } }
     },
     'aili': {
@@ -4114,7 +4114,7 @@ class StarBeast extends Minion {   // 獵星的星獸：繼承 Minion 才能沿�
             }
         } else {
             let ang = Math.atan2(target.y - this.y, target.x - this.x);
-            let sp = (this.speedBoostT > 0 ? 3.12 : 2.4);
+            let sp = (this.owner.curSpeed || 2.8) * (this.speedBoostT > 0 ? 1.3 : 1);   // 跑速跟獵星一樣，集中攻擊再 +30%
             if (this.isSlowed && !this.isSuperArmor) sp *= (1 - (this.slowFactor || 0.4));
             let nx = this.x + Math.cos(ang) * sp, ny = this.y + Math.sin(ang) * sp;
             let c = clampPosition(nx, ny, this.radius); this.x = c.x; this.y = c.y;
@@ -4462,6 +4462,7 @@ class Hero extends Entity {
         let mAtk = this.baseMAtk + this.equipBonuses.mAtk;
         if (this.heroKey === 'xunwei') { pDef += (this.xwN || 0) * 3; mDef += (this.xwN || 0) * 3; }
         if ((this.xwShred || 0) > gameTimeSeconds) pDef *= 0.85;
+        if ((this.lxShred || 0) > gameTimeSeconds) mDef *= 0.6;
 
         if (this.heroKey === 'tarra') {
             let missingHpPercent = (1 - (this.hp / this.maxHp)) * 100;
@@ -5868,6 +5869,7 @@ Hero.prototype.update = function() {
     let speed = 2.8 * speedMult;
     if (this.isSlowed && !this.isSuperArmor) speed *= (1 - this.slowFactor);
     if (this.towerSlowStacks > 0 && !this.isSuperArmor) speed *= (1 - this.towerSlowStacks * 0.20);
+        this.curSpeed = speed;
 
     if (this.isPlayer) {
         if (this.attackLockTimer <= 0) {
@@ -7605,7 +7607,7 @@ function lxBeastTarget(owner, leash) {
 }
 function lxBeastAttack(beast, target) {
     let owner = beast.owner, mAtk = owner.getFullStats().mAtk;
-    let base = beast.big ? (250 + (lxLv(owner, 3) - 1) * 40 + mAtk * 0.6) : (100 + (lxLv(owner, 1) - 1) * 15 + mAtk * 0.3);   // 星獸每次攻擊傷害
+    let base = beast.big ? (200 + (lxLv(owner, 3) - 1) * 40 + mAtk * 0.4) : (100 + (lxLv(owner, 1) - 1) * 15 + mAtk * 0.3);   // 星獸每次攻擊傷害
     let dmg = calcRandomDmg(base * lxMarkMult(owner, target));
     target.takeDamage(dmg, owner.team, 'magical', owner);
     applyEquipmentSkillHitBonus(owner, target);
@@ -7618,7 +7620,7 @@ function lxBeastAttack(beast, target) {
     if (pack.length >= 2) pack.forEach(b => { b.speedBoostT = 2; });
     if (beast.big && (target.lxMarks || 0) >= 3 && target.lxOwner === owner && !owner.lxUltConsumed) {
         owner.lxUltConsumed = true;   // 吞噬標記：此效果每次大招只能觸發一次
-        let ex = calcRandomDmg(400 + (lxLv(owner, 3) - 1) * 80 + mAtk * 0.8);
+        let ex = calcRandomDmg(400 + (lxLv(owner, 3) - 1) * 80 + mAtk * 0.5);
         target.takeDamage(ex, owner.team, 'magical', owner);
         damageTexts.push({ x: target.x + 14, y: target.y - 58, value: `吞噬 ${Math.floor(ex)}`, color: '#ffffff', life: 1.0 });
         target.lxMarks = 0; target.lxMarkT = 0;
@@ -7702,21 +7704,15 @@ function lxWorldTick() {
             skillEffects.push({ x: e.lxZone.x, y: e.lxZone.y, life: 0.1, size: e.lxZone.r, color: 'rgba(167, 139, 250, 0.28)', team: e.team });
             skillEffects.push({ x: e.lxZone.x, y: e.lxZone.y, life: 0.1, size: e.lxZone.r * 0.97, color: 'rgba(221, 214, 254, 0.5)', team: e.team });
             lxBeasts.filter(b => b.owner === e && b.alive).forEach(b => { b.domainT = (Math.hypot(b.x - e.lxZone.x, b.y - e.lxZone.y) <= e.lxZone.r) ? 0.3 : Math.max(0, b.domainT - dt); });
-            zxEnemyList(e.team, e.lxZone.x, e.lxZone.y, e.lxZone.r).forEach(v => { v.slowFactor = v.isSlowed ? Math.max(v.slowFactor || 0, 0.25) : 0.25; v.isSlowed = true; v.lxSlowUntil = gameTimeSeconds + 0.25; });
+            zxEnemyList(e.team, e.lxZone.x, e.lxZone.y, e.lxZone.r).forEach(v => { v.slowFactor = v.isSlowed ? Math.max(v.slowFactor || 0, 0.25) : 0.25; v.isSlowed = true; v.lxSlowUntil = gameTimeSeconds + 0.25; v.lxShred = gameTimeSeconds + 0.25; });
         }
-        // 星域內的目標被星獸攻擊時的額外傷害，掛在這裡做（每 0.5 秒一次）
+        // 星域內的星獸每秒恢復 200 + 8% 魔攻（每 0.5 秒回一半）
         if (e.lxZone) {
             e.lxZoneTick = (e.lxZoneTick || 0) - dt;
             if (e.lxZoneTick <= 0) {
                 e.lxZoneTick = 0.5;
-                zxEnemyList(e.team, e.lxZone.x, e.lxZone.y, e.lxZone.r).forEach(v => {
-                    let nearBeast = lxBeasts.some(b => b.owner === e && b.alive && b._curTarget === v && Math.hypot(b.x - v.x, b.y - v.y) < 100);
-                    if (nearBeast) {
-                        let dmg = calcRandomDmg(50 + (lxLv(e, 2) - 1) * 15 + e.getFullStats().mAtk * 0.15);
-                        v.takeDamage(dmg, e.team, 'magical', e);
-                        damageTexts.push({ x: v.x, y: v.y - 46, value: `${Math.floor(dmg)}`, color: '#e9d5ff', life: 0.7 });
-                    }
-                });
+                const heal = (200 + e.getFullStats().mAtk * 0.08) / 2;
+                lxBeasts.filter(b => b.owner === e && b.alive && Math.hypot(b.x - e.lxZone.x, b.y - e.lxZone.y) <= e.lxZone.r).forEach(b => { b.hp = Math.min(b.maxHp, b.hp + heal); });
             }
         }
     });
@@ -12138,7 +12134,7 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.0.9）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.1.0）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center">${session ? '<button id="acc-change" style="padding:8px 16px">修改密碼</button> ' : ''}<button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
@@ -12218,7 +12214,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 1.0.9），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 1.1.0），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12268,7 +12264,7 @@ var testZoom = 1, pinchDist = 0;
 <script>
 // ===== 更新公告（只保留最新一版；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
 const CHANGELOG = [   // 只放最新版本
-    ['版本 1.0.9　2026/12/25', ['循衛新增技能動畫']]
+    ['版本 1.1.0　2026/12/25', ['亥犽普攻基礎傷害 106 → 96', '獵星：大型星獸普攻改為 200（+40）+40% 魔攻，吞噬魔攻係數 80% → 50%', '獵星二技能：移除額外傷害；星域內星獸每秒恢復 200+8% 魔攻生命、敵人魔防 -40%', '星獸跑速與獵星相同', '修正循衛強化一技能的減速（40%）']]
 ];
 addBtn(document.getElementById('menu-screen'), '📢 更新公告', () => openBox('<h3>更新公告</h3>' +
     CHANGELOG.map(([time, list]) => `<h4>${time}</h4><ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join('')),
@@ -12418,7 +12414,7 @@ function xwCast(h, id, dx, dy, dist, lv, cdr, bonusAtk, cds) {
             xwAnim('slash', h, { dur: 0.55, ang, enh });
             hit(list, 450 + 55 * L + atk, e => {
                 if (enh) e.takeDamage(e.maxHp * (extraP(e) > 200 ? 0.10 : 0.08), h.team, 'true', h);
-                e.xwShred = gameTimeSeconds + 3; slow(e, enh ? 0.6 : 0.5, enh ? 1 : 2);
+                e.xwShred = gameTimeSeconds + 3; slow(e, enh ? 0.4 : 0.5, enh ? 1 : 2);
             });
         } else if (id === 2) {
             const R = enh ? 220 : 180, list = around(h.x, h.y, R); xwAnim('smash', h, { dur: 0.65, R, enh });
