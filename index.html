@@ -7950,7 +7950,7 @@ function hkCastS1(h, dx, dy) {   // 向指定方向連續丟飛鏢；期間可�
     for (let i = 0; i < n; i++) gameTimeout(() => {
         if (!isRunning || !h.alive) return;
         zxFire(h, { dx: d.x, dy: d.y, speed: 24, range: 240, width: 26, color: 'rgba(251,191,36,0.95)',
-            onHit: (a, e) => { hkDeal(h, e, calcRandomDmg(125 + (lv - 1) * 25 + h.getEffectiveAtk() * 0.2)); return false; } });
+            ball: 7, onHit: (a, e) => { hkDeal(h, e, calcRandomDmg(125 + (lv - 1) * 25 + h.getEffectiveAtk() * 0.2)); return false; } });
     }, i * 150);
     damageTexts.push({ x: h.x, y: h.y - 60, value: `飛鏢 ×${n}`, color: '#fbbf24', life: 0.8 });
 }
@@ -11744,7 +11744,10 @@ function gameLoopCore() {
 
     { const groups = {};   // 同色的圓球一次畫完，減少卡頓
           zxArrows.forEach(a => { if (a.ball) (groups[a.color] || (groups[a.color] = [])).push(a); });
-          for (const color in groups) { ctx.fillStyle = color; ctx.beginPath(); groups[color].forEach(a => { ctx.moveTo(a.x + a.ball, a.y); ctx.arc(a.x, a.y, a.ball, 0, Math.PI * 2); }); ctx.fill(); }
+          for (const color in groups) { const spin = performance.now() / 60;
+              ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.beginPath(); groups[color].forEach(a => { ctx.moveTo(a.x, a.y); ctx.lineTo(a.x - (a.dx || 0) * a.ball * 4, a.y - (a.dy || 0) * a.ball * 4); }); ctx.stroke();
+              ctx.fillStyle = color; ctx.beginPath(); groups[color].forEach(a => { const R = a.ball > 10 ? a.ball : a.ball * 2;
+                  for (let i = 0; i < 8; i++) { const g = spin + i * Math.PI / 4, d = i % 2 ? R * 0.35 : R; ctx[i ? 'lineTo' : 'moveTo'](a.x + Math.cos(g) * d, a.y + Math.sin(g) * d); } ctx.closePath(); }); ctx.fill(); }
           if (damageTexts.length > 35) damageTexts.splice(0, damageTexts.length - 35);   // 傷害數字最多 35 個
         }
         projectiles.forEach(p => {
@@ -11766,6 +11769,7 @@ function gameLoopCore() {
     }
 
     xwDraw();
+        zaDraw();
         for (let i = attackEffects.length - 1; i >= 0; i--) {
         let af = attackEffects[i];
         af.life -= 1 / 60;
@@ -12134,7 +12138,7 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.1.0）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.1.1）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center">${session ? '<button id="acc-change" style="padding:8px 16px">修改密碼</button> ' : ''}<button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
@@ -12214,7 +12218,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 1.1.0），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 1.1.1），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12264,7 +12268,7 @@ var testZoom = 1, pinchDist = 0;
 <script>
 // ===== 更新公告（只保留最新一版；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
 const CHANGELOG = [   // 只放最新版本
-    ['版本 1.1.0　2026/12/25', ['亥犽普攻基礎傷害 106 → 96', '獵星：大型星獸普攻改為 200（+40）+40% 魔攻，吞噬魔攻係數 80% → 50%', '獵星二技能：移除額外傷害；星域內星獸每秒恢復 200+8% 魔攻生命、敵人魔防 -40%', '星獸跑速與獵星相同', '修正循衛強化一技能的減速（40%）']]
+    ['版本 1.1.1　2026/12/25', ['亥犽、愛里新增技能動畫']]
 ];
 addBtn(document.getElementById('menu-screen'), '📢 更新公告', () => openBox('<h3>更新公告</h3>' +
     CHANGELOG.map(([time, list]) => `<h4>${time}</h4><ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join('')),
@@ -12451,6 +12455,66 @@ Hero.prototype.takeDamage = function (dmg, ...rest) {
     if (this.heroKey === 'xunwei' && (this.xwGuardT || 0) > gameTimeSeconds) dmg *= 0.6;
     return xwTake.call(this, dmg, ...rest);
 };
+</script>
+<script>
+// ===== 亥犽、愛里 技能動畫 =====
+var zaFx = [];
+const zaAdd = (type, h, dur, o) => zaFx.push(Object.assign({ type, h, x: h.x, y: h.y, t: 0, dur }, o));
+function zaDraw() {
+    zaFx = zaFx.filter(f => (f.t += 1 / 60) < f.dur);
+    const now = performance.now() / 1000;
+    const ring = (r, a0, len, color, w) => { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(0, 0, r, a0, a0 + len); ctx.stroke(); };
+    ctx.save(); ctx.lineCap = 'round';
+    entities.forEach(h => {   // 持續型：亥犽大招旋風、愛里的「龍」
+        if (!h.alive || (camOverride && !isVisibleToTeam(h, player.team))) return;
+        ctx.save(); ctx.translate(h.x, h.y);
+        if (h.heroKey === 'haike' && h.haChannel) for (let i = 0; i < 4; i++) { ring(45, now * 9 + i * Math.PI / 2, 0.9, 'rgba(251,146,60,0.9)', 6); ring(70, -now * 6 + i * Math.PI / 2, 0.6, 'rgba(253,224,71,0.7)', 3); }
+        if (h.heroKey === 'aili') for (let i = 0; i < (h.alDragon || 0); i++) { const g = now * 4 + i * Math.PI;
+            for (let j = 0; j < 6; j++) { ctx.fillStyle = `rgba(52,211,153,${1 - j * 0.16})`; ctx.beginPath(); ctx.arc(Math.cos(g - j * 0.22) * 38, Math.sin(g - j * 0.22) * 38, 7 - j, 0, Math.PI * 2); ctx.fill(); } }
+        ctx.restore();
+    });
+    zaFx.forEach(f => {
+        const k = f.t / f.dur, a = 1 - k;
+        ctx.save(); ctx.translate(f.x, f.y);
+        if (f.type === 'dash') {   // 位移殘影：起點到角色的光帶
+            const ex = f.h.x - f.x, ey = f.h.y - f.y;
+            ctx.strokeStyle = `rgba(${f.c},${a * 0.6})`; ctx.lineWidth = 24 * a + 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(ex, ey); ctx.stroke();
+            ctx.fillStyle = `rgba(${f.c},${a * 0.4})`; [0.15, 0.45, 0.75].forEach(d => { ctx.beginPath(); ctx.arc(ex * d, ey * d, 18, 0, Math.PI * 2); ctx.fill(); });
+        } else if (f.type === 'throw') {   // 出手閃光
+            ctx.rotate(f.ang); ring(30 + 30 * k, -0.9, 1.8, `rgba(${f.c},${a})`, 8 * a + 1);
+        } else if (f.type === 'slash') {   // 強普：交叉斬
+            ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 9 * a + 1; const L = 50 * Math.min(1, k * 3);
+            [0.8, -0.8].forEach(g => { ctx.beginPath(); ctx.moveTo(-Math.cos(g) * L, -Math.sin(g) * L); ctx.lineTo(Math.cos(g) * L, Math.sin(g) * L); ctx.stroke(); });
+            ring(20 + 40 * k, 0, Math.PI * 2, `rgba(52,211,153,${a})`, 4);
+        } else {   // 愛里大招：旋轉法陣，0.6 秒後爆發
+            const boom = f.t > 0.6, R = boom ? 150 * (1 + (f.t - 0.6) * 0.5) : 150 * Math.min(1, f.t * 3), al = boom ? Math.max(0, 1 - (f.t - 0.6) / (f.dur - 0.6)) : 1;
+            ring(R, 0, Math.PI * 2, `rgba(52,211,153,${al})`, boom ? 12 : 4); ring(R * 0.65, 0, Math.PI * 2, `rgba(253,224,71,${al})`, 3);
+            ctx.rotate(f.t * 3); ctx.strokeStyle = `rgba(167,243,208,${al})`; ctx.lineWidth = 2; ctx.beginPath();
+            for (let i = 0; i <= 6; i++) { const g = i * Math.PI * 2 / 3 + (i > 3 ? Math.PI / 3 : 0); ctx[i === 0 || i === 4 ? 'moveTo' : 'lineTo'](Math.cos(g) * R * 0.95, Math.sin(g) * R * 0.95); } ctx.stroke();
+            if (boom) for (let i = 0; i < 12; i++) { const g = i * Math.PI / 6; ctx.strokeStyle = `rgba(253,224,71,${al})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(Math.cos(g) * R * 0.3, Math.sin(g) * R * 0.3); ctx.lineTo(Math.cos(g) * R * 1.1, Math.sin(g) * R * 1.1); ctx.stroke(); }
+        }
+        ctx.restore();
+    });
+    ctx.restore();
+}
+(() => {
+    const ang = (h, dx, dy) => dx || dy ? Math.atan2(dy, dx) : (h.rotation || 0);
+    // 只有技能真的放出來（冷卻開始或開始位移）才播動畫
+    const hook = (fn, cds, id, play) => function (h, ...args) {
+        const before = cds(h)[id], dashing = h.isDashing;
+        const out = fn.call(this, h, ...args);
+        if (cds(h)[id] > before || (!dashing && h.isDashing)) play(h, ...args);
+        return out;
+    };
+    hkCastS1 = hook(hkCastS1, hkCds, 1, (h, dx, dy) => zaAdd('throw', h, 0.3, { ang: ang(h, dx, dy), c: '251,146,60' }));
+    hkCastS2 = hook(hkCastS2, hkCds, 2, h => zaAdd('dash', h, 0.45, { c: '251,146,60' }));
+    hkCastS3 = hook(hkCastS3, hkCds, 3, h => zaAdd('dash', h, 0.45, { c: '253,224,71' }));
+    alCastS1 = hook(alCastS1, alCds, 1, (h, dx, dy) => zaAdd('throw', h, 0.3, { ang: ang(h, dx, dy), c: '52,211,153' }));
+    alCastS2 = hook(alCastS2, alCds, 2, h => zaAdd('dash', h, 0.45, { c: '52,211,153' }));
+    alCastS3 = hook(alCastS3, alCds, 3, h => zaAdd('array', h, 1.2));
+    const enh = alEnhHit;
+    alEnhHit = function (h, t) { zaAdd('slash', t, 0.4); return enh.apply(this, arguments); };
+})();
 </script>
 </body>
 </html>
