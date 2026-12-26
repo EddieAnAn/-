@@ -7471,15 +7471,16 @@ function pAtkV_cache(h) { return h.getEffectiveAtk(); }
 // ---- 二技能：暗影分身 ----
 function yhCastS2(h, dx, dy, pAtk) {
     let cds = yhCds(h), m = h.yhMark2;
-    if (m && m.t > 0) {   // 再次施放：飛到標記的敵人身後，周圍暈眩，再獲得一發強普
+    if (m && m.t > 0 && !m.used) {   // 再次施放：飛到標記的敵人身後，周圍暈眩，再獲得一發強普
         let t = m.target;
         if (!t || !t.alive) { h.yhMark2 = null; return; }
         yhBlinkBehind(h, t);
         let near = zxEnemyList(h.team, t.x, t.y, 60);
         near.forEach(e => { if (e.applyStun) e.applyStun(1.0); });
         if (near.filter(e => e !== t).length > 0) m.extra = 0.1;   // 周圍多一個敵人：對標記目標傷害再 +10%
+        m.used = true;
         let lv = yhLv(h, 2);
-        yhGrantEnh(h, { source: 'skill2', bonus: (pAtkV) => (lv - 1) * 120 + pAtkV * 1.2, type: 'physical' });
+        yhGrantEnh(h, { source: 'skill2', bonus: (pAtkV) => (lv - 1) * 120 + pAtkV * 1.2, type: 'physical', onHit: (hh) => { yhCds(hh)[2] = yhFullCd(hh, 2); } });   // 強普打完：二技能進冷卻
         return;
     }
     if (cds[2] > 0) return;
@@ -7507,7 +7508,7 @@ function yhEndUlt(h, killed) {
     if (h.statusDuration > 100 || h.statusText === '大招強化時間' || h.statusText === '不可選中') h.setStatus('', 0);
     if (h === getHumanPlayer()) updateSkillUI();
 }
-function yhCastS3(h, dx, dy, pAtk) {
+function yhCastS3(h, dx, dy, pAtk, dist) {
     let cds = yhCds(h), u = h.yhUlt;
     if (!u) {   // 第一段：丟出手裡劍，標記命中的英雄
         if (cds[3] > 0) return;
@@ -7538,7 +7539,10 @@ function yhCastS3(h, dx, dy, pAtk) {
     }
     if (u.stage === 3 && !u.charging && !u.stage3) {   // 第三段：蓄力 0.8 秒（霸體）後突進
         u.charging = true; h.setCC('霸體', 0.8);
-        let tx = h.x + dx * 480, ty = h.y + dy * 480;
+        h.xwLock = gameTimeSeconds + 0.8;   // 蓄力中不能移動
+        const L = Math.hypot(dx, dy) || 1, d = Math.max(0, Math.min(480, dist ?? 480));
+        const spot = clampPosition(h.x + dx / L * d, h.y + dy / L * d, h.radius), tx = spot.x, ty = spot.y;
+        zaFx.push({ type: 'warn', h, x: tx, y: ty, t: 0, dur: 0.8, r: 50, c: '203,213,225' });
         gameTimeout(() => {
             if (!isRunning || !h.alive || h.yhUlt !== u) return;
             u.charging = false; u.stage3 = { uses: 2, t: 5 };
@@ -7555,7 +7559,8 @@ function yhCastS3(h, dx, dy, pAtk) {
 }
 function yhAimCfg(h, id) {
     if (id === 1) return { type: 'range', range: 60 };
-    if (id === 2) return (h.yhMark2 && h.yhMark2.t > 0) ? { type: 'range', range: 60 } : { type: 'direction', range: 240, width: 30 };
+    if (id === 2) return (h.yhMark2 && h.yhMark2.t > 0 && !h.yhMark2.used) ? { type: 'range', range: 60 } : { type: 'direction', range: 240, width: 30 };
+    if (h.yhUlt && h.yhUlt.stage === 3 && !h.yhUlt.stage3) return { type: 'position', range: 480, circleRadius: 50 };   // 第三段：指定位置
     return { type: 'direction', range: 240, width: 40 };
 }
 function yhWorldTick() {
@@ -9229,7 +9234,7 @@ zaFx.push({ type: 'rune', h: player, x: px, y: py, t: 0, dur: 2, r: 75 });
         let yhP = player.getEffectiveAtk();
         if (skillId === 1) yhCastS1(player, dirX, dirY, yhP);
         else if (skillId === 2) yhCastS2(player, dirX, dirY, yhP);
-        else yhCastS3(player, dirX, dirY, yhP);
+        else yhCastS3(player, dirX, dirY, yhP, customDist);
         updateSkillUI();
         return;
     }
@@ -12191,7 +12196,7 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.2.5）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.2.6）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center">${session ? '<button id="acc-change" style="padding:8px 16px">修改密碼</button> ' : ''}<button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
@@ -12271,7 +12276,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 1.2.5），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 1.2.6），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12321,7 +12326,7 @@ var testZoom = 1, pinchDist = 0;
 <script>
 // ===== 更新公告（只保留最新一版；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
 const CHANGELOG = [   // 只放最新版本
-    ['版本 1.2.5　2026/12/25', ['莉莉安人類型態一技能：法陣出現 0.2 秒後爆炸', '愛麗絲一技能：法陣出現 0.4 秒後爆炸']]
+    ['版本 1.2.6　2026/12/25', ['影刃大招第三段：指定位置（480），瞄準時鏡頭跟著移動，蓄力時不能移動', '影刃二技能打完強普後進入冷卻', '影刃不可選中時頭上顯示文字']]
 ];
 addBtn(document.getElementById('menu-screen'), '📢 更新公告', () => openBox('<h3>更新公告</h3>' +
     CHANGELOG.map(([time, list]) => `<h4>${time}</h4><ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join('')),
@@ -12511,13 +12516,18 @@ Hero.prototype.takeDamage = function (dmg, ...rest) {
 </script>
 <script>
 // ===== 亥犽、愛里 技能動畫 =====
-var zaFx = [];
+var zaFx = [], yhCam = null;
 const zaAdd = (type, h, dur, o) => zaFx.push(Object.assign({ type, h, x: h.x, y: h.y, t: 0, dur }, o));
 function zaDraw() {
     zaFx = zaFx.filter(f => (f.t += 1 / 60) < f.dur);
     const now = performance.now() / 1000;
     const ring = (r, a0, len, color, w) => { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(0, 0, r, a0, a0 + len); ctx.stroke(); };
     ctx.save(); ctx.lineCap = 'round';
+    const dg = activeSkillDrag, aiming = dg && player && player.heroKey === 'yingren' && dg.skillId === 3 && dg.type === 'position';
+    if (aiming) { if (!yhCam) yhCam = {}; yhCam.x = player.x + dg.dirX * (dg.currentDist || 0); yhCam.y = player.y + dg.dirY * (dg.currentDist || 0); camOverride = yhCam; }
+    else if (yhCam) { if (camOverride === yhCam) camOverride = null; yhCam = null; }
+    entities.forEach(h => { if (h.heroKey !== 'yingren' || !h.alive || !h.isUntargetable) return;
+        ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.strokeText('不可選中', h.x, h.y - h.radius - 46); ctx.fillStyle = '#e9d5ff'; ctx.fillText('不可選中', h.x, h.y - h.radius - 46); });
     const trail = (b, c, w) => { ctx.strokeStyle = `rgba(${c},0.55)`; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - (b.dx || 0) * 45, b.y - (b.dy || 0) * 45); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(b.x, b.y, w / 2, 0, Math.PI * 2); ctx.fill(); };
     suBullets.forEach(b => trail(b, '250,204,21', 8));
     sjBolts.forEach(b => trail(b, '167,139,250', 9));
