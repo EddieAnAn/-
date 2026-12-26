@@ -7426,8 +7426,12 @@ function yhFireEnh(h, t, pAtk) {   // 由普攻觸發（見 castBasicAttack 區�
 function yhPassiveTick(h) {
     let hp = h.hp / h.maxHp;
     h.yhLowHpSpd = hp < 0.5 ? 1 : 0;        // 血量低於 50%：+20% 跑速（傷害加成於下方 getEffectiveAtk 處理）
-    if (hp < 0.1 && !h._yhCritArmed) { h._yhCritArmed = true; h.setCC('霸體', 3); h.yhCritHpSpd = 3; }   // 低於 10%：霸體 3 秒 + 30% 跑速（可重複觸發）
-    if (hp >= 0.1) h._yhCritArmed = false;
+    // 低於 30%：立即解除控制、霸體 3 秒、+30% 跑速（冷卻 20 秒，被控制時也會觸發）
+    if (h.alive && hp < 0.3 && gameTimeSeconds >= (h.yhSaveAt || 0)) {
+        h.yhSaveAt = gameTimeSeconds + 20;
+        h.clearAllControls(); h.setCC('霸體', 3); h.yhCritHpSpd = 3;
+        damageTexts.push({ x: h.x, y: h.y - 60, value: '解控・霸體！', color: '#c4b5fd', life: 1.0 });
+    }
     if ((h.yhCritHpSpd || 0) > 0) { h.yhCritHpSpd -= 1 / 60; if (h.yhCritHpSpd < 0) h.yhCritHpSpd = 0; }
     // 附近 480 內最低血量 <20% 的敵人：狩獵時間
     let best = null, bd = 1e9;
@@ -10986,7 +10990,7 @@ function updateSkillUI() {
             let showCd = skillCooldowns[i];
             if (player.heroKey === 'darxi' && dxEnhReady(player, i)) showCd = 0;   // 強化版可用就顯示可用
             if (player.heroKey === 'yingren' && i === 1 && player.yh1 && player.yh1.phase === 'buff') showCd = 0;
-            if (player.heroKey === 'yingren' && i === 2 && player.yhMark2 && player.yhMark2.t > 0) showCd = 0;
+            if (player.heroKey === 'yingren' && i === 2 && player.yhMark2 && player.yhMark2.t > 0 && !player.yhMark2.used) showCd = 0;
             if (player.heroKey === 'ligang' && i === 3 && (player.lgCharges || 0) <= 0) showCd = Math.max(showCd, lgInterval(player) - (player.lgProg || 0));
             if (player.heroKey === 'sajia' && i === 2 && player.sjCharges && player.sjCharges[2] <= 0) showCd = Math.max(showCd, sjInterval(player) - player.sjProg[2]);
             if (player.heroKey === 'su' && i <= 2 && player.suCharges && player.suCharges[i] <= 0) showCd = Math.max(showCd, suInterval(player, i) - player.suProg[i]);   // 沒有存能就顯示下一發的倒數
@@ -12197,7 +12201,7 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.2.9）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.3.0）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center">${session ? '<button id="acc-change" style="padding:8px 16px">修改密碼</button> ' : ''}<button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
@@ -12277,7 +12281,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 1.2.9），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 1.3.0），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12327,7 +12331,7 @@ var testZoom = 1, pinchDist = 0;
 <script>
 // ===== 更新公告（只保留最新一版；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
 const CHANGELOG = [   // 只放最新版本
-    ['版本 1.2.9　2026/12/25', ['影刃大招期間擊殺或助攻都減少冷卻', '影刃大招剩餘強普數以飛刃顯示', '影刃大招不可選中改為頭上黃色狀態條', '修正影刃第二段時間到後沒有解鎖第三段']]
+    ['版本 1.3.0　2026/12/25', ['影刃被動：血量低於 30% 立即解除控制，獲得霸體 3 秒與 30% 跑速（冷卻 20 秒）', '修正影刃二技能飛過去後按鈕沒有顯示冷卻']]
 ];
 addBtn(document.getElementById('menu-screen'), '📢 更新公告', () => openBox('<h3>更新公告</h3>' +
     CHANGELOG.map(([time, list]) => `<h4>${time}</h4><ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join('')),
