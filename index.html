@@ -6751,7 +6751,7 @@ function zxArrowTick() {
             }
         }
         a.x += a.dx * a.speed; a.y += a.dy * a.speed; a.d += a.speed;
-        if (!a.ball && a.owner.heroKey !== 'zhuxing') skillEffects.push({ x: a.x, y: a.y, life: 0.12, size: 9, color: a.color || 'rgba(186, 230, 253, 0.95)', team: a.team });
+        if (!a.ball && a.owner.heroKey !== 'zhuxing' && a.owner.heroKey !== 'yingren') skillEffects.push({ x: a.x, y: a.y, life: 0.12, size: 9, color: a.color || 'rgba(186, 230, 253, 0.95)', team: a.team });
         let stop = false;
         for (const e of entities) {
             if (!e.alive || e.team === a.team || e.isUntargetable || e.suStealth || a.hit.has(e) || e instanceof Building) continue;
@@ -7473,14 +7473,14 @@ function yhCastS2(h, dx, dy, pAtk) {
     let cds = yhCds(h), m = h.yhMark2;
     if (m && m.t > 0 && !m.used) {   // 再次施放：飛到標記的敵人身後，周圍暈眩，再獲得一發強普
         let t = m.target;
-        if (!t || !t.alive) { h.yhMark2 = null; return; }
+        if (!t || !t.alive) { h.yhMark2 = null; cds[2] = yhFullCd(h, 2); return; }
         yhBlinkBehind(h, t);
-        let near = zxEnemyList(h.team, t.x, t.y, 60);
+        let near = zxEnemyList(h.team, t.x, t.y, 30);   // 直徑 60
         near.forEach(e => { if (e.applyStun) e.applyStun(1.0); });
         if (near.filter(e => e !== t).length > 0) m.extra = 0.1;   // 周圍多一個敵人：對標記目標傷害再 +10%
-        m.used = true;
+        m.used = true; cds[2] = yhFullCd(h, 2);   // 飛過去就進冷卻
         let lv = yhLv(h, 2);
-        yhGrantEnh(h, { source: 'skill2', bonus: (pAtkV) => (lv - 1) * 120 + pAtkV * 1.2, type: 'physical', onHit: (hh) => { yhCds(hh)[2] = yhFullCd(hh, 2); } });   // 強普打完：二技能進冷卻
+        yhGrantEnh(h, { source: 'skill2', bonus: (pAtkV) => (lv - 1) * 120 + pAtkV * 1.2, type: 'physical' });
         return;
     }
     if (cds[2] > 0) return;
@@ -7492,7 +7492,7 @@ function yhCastS2(h, dx, dy, pAtk) {
         hitAny = true;
         if (e instanceof Hero) {
             if (e.applyStun) e.applyStun(0.5);
-            h.yhMark2 = { target: e, t: 5, extra: 0 };   // 標記 5 秒：期間普攻及技能對他 +30% 傷害
+            h.yhMark2 = { target: e, t: 5, extra: 0 }; cds[2] = 0;   // 可再次使用   // 標記 5 秒：期間普攻及技能對他 +30% 傷害
             return true;   // 打到英雄就停下
         }
         return false;   // 打到小兵繼續飛行
@@ -7545,7 +7545,7 @@ function yhCastS3(h, dx, dy, pAtk, dist) {
         zaFx.push({ type: 'warn', h, x: tx, y: ty, t: 0, dur: 0.8, r: 50, c: '203,213,225' });
         gameTimeout(() => {
             if (!isRunning || !h.alive || h.yhUlt !== u) return;
-            u.charging = false; u.stage3 = { uses: 2, t: 5 };
+            u.charging = false; u.stage3 = { uses: 2, t: 5 }; zaAdd('dash', h, 0.6, { c: '139,92,246' }); zaFx.push({ type: 'shock', h, x: tx, y: ty, t: 0, dur: 0.7, r: 60, c: '139,92,246' });
             h.startDash(tx, ty, 50, 0.4);
             let lv = u.lv, pAtkV = u.pAtk;
             const grantS3c = () => yhGrantEnh(h, { source: 's3c', bonus: (pv, t) => (lv - 1) * 120 + pv * 1.2 + Math.max(0, t.maxHp - t.hp) * 0.05, type: 'true', onHit: (hh) => {
@@ -7570,7 +7570,7 @@ function yhWorldTick() {
         if (!e.alive) { e.yh1 = null; e.yhMark2 = null; e.yhUlt = null; e.yhEnh = null; e.yhUltMark = null; e.isUntargetable = false; return; }
         yhPassiveTick(e);
         if (e.yh1) { e.yh1.t -= dt; if (e.yh1.t <= 0 && e.yh1.phase === 'buff') { e.yh1 = null; e.yhEnh = null; e.clearCC('霸體'); e._saUntil = 0; } }
-        if (e.yhMark2) { e.yhMark2.t -= dt; if (e.yhMark2.t <= 0) e.yhMark2 = null; }
+        if (e.yhMark2) { e.yhMark2.t -= dt; if (e.yhMark2.t <= 0) { if (!e.yhMark2.used) yhCds(e)[2] = yhFullCd(e, 2); e.yhMark2 = null; } }
         if (e.yhUltMark) { e.yhUltMark.t -= dt; if (e.yhUltMark.t <= 0) e.yhUltMark = null; }
         let u = e.yhUlt;
         if (u) {
@@ -12196,7 +12196,7 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.2.6）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.2.8）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center">${session ? '<button id="acc-change" style="padding:8px 16px">修改密碼</button> ' : ''}<button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
@@ -12276,7 +12276,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 1.2.6），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 1.2.8），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12326,7 +12326,7 @@ var testZoom = 1, pinchDist = 0;
 <script>
 // ===== 更新公告（只保留最新一版；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
 const CHANGELOG = [   // 只放最新版本
-    ['版本 1.2.6　2026/12/25', ['影刃大招第三段：指定位置（480），瞄準時鏡頭跟著移動，蓄力時不能移動', '影刃二技能打完強普後進入冷卻', '影刃不可選中時頭上顯示文字']]
+    ['版本 1.2.8　2026/12/25', ['影刃新增技能特效']]
 ];
 addBtn(document.getElementById('menu-screen'), '📢 更新公告', () => openBox('<h3>更新公告</h3>' +
     CHANGELOG.map(([time, list]) => `<h4>${time}</h4><ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join('')),
@@ -12575,6 +12575,14 @@ function zaDraw() {
         const c = q.isRazFireball ? '249,115,22' : '232,121,249', g = Math.atan2(q.targetY - q.startY, q.targetX - q.startX);
         for (let i = 6; i >= 0; i--) { ctx.fillStyle = `rgba(${c},${0.85 - i * 0.12})`; ctx.beginPath(); ctx.arc(q.x - Math.cos(g) * i * 11, q.y - Math.sin(g) * i * 11 + Math.sin(now * 25 + i) * i * 1.5, q.radius * (1 - i * 0.11), 0, Math.PI * 2); ctx.fill(); }
         ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(q.x, q.y, q.radius * 0.4, 0, Math.PI * 2); ctx.fill(); });
+    zxArrows.forEach(q => { if (q.owner.heroKey !== 'yingren') return;   // 影刃：旋轉手裡劍＋紫色拖影
+        const R = Math.max(14, q.width * 0.6); ctx.save(); ctx.translate(q.x, q.y);
+        ctx.strokeStyle = 'rgba(139,92,246,0.45)'; ctx.lineWidth = R; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-q.dx * 60, -q.dy * 60); ctx.stroke();
+        ctx.rotate(now * 22); ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = '#7c3aed'; ctx.lineWidth = 2; ctx.beginPath();
+        for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4, d = i % 2 ? R * 0.35 : R * 1.3; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(g) * d, Math.sin(g) * d); } ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); });
+    entities.forEach(t => { if (t.heroKey !== 'yingren' || !t.alive) return;   // 標記目標：轉動準星
+        [t.yhMark2 && t.yhMark2.target, t.yhUltMark && t.yhUltMark.target].forEach(v => { if (!v || !v.alive) return; ctx.save(); ctx.translate(v.x, v.y);
+            for (let i = 0; i < 4; i++) ring(v.radius + 12, now * 3 + i * Math.PI / 2, 0.7, 'rgba(167,139,250,0.95)', 4); ctx.restore(); }); });
     entities.forEach(h => {   // 持續型：亥犽大招旋風、愛里的「龍」
         if (!h.alive || (camOverride && !isVisibleToTeam(h, player.team))) return;
         ctx.save(); ctx.translate(h.x, h.y);
@@ -12591,6 +12599,8 @@ function zaDraw() {
             const g = now * 3 + i * Math.PI * 2 / 3, x = Math.cos(g) * 40, y = Math.sin(g) * 40;
             ctx.fillStyle = 'rgba(251,191,36,0.9)'; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.moveTo(x - 6, y); ctx.lineTo(x, y - 17); ctx.lineTo(x + 6, y); ctx.fill(); }
         if (h.heroKey === 'su' && h.suCharging && activeSkillDrag && h.isPlayer) gun(0, 0, Math.atan2(activeSkillDrag.dirY, activeSkillDrag.dirX), 1);
+        if (h.heroKey === 'yingren' && h.yhEnh) for (let i = 0; i < 2; i++) ring(34, now * 11 + i * Math.PI, 1.6, 'rgba(216,180,254,0.95)', 6);
+        if (h.heroKey === 'yingren' && h.isUntargetable) for (let i = 0; i < 7; i++) { const g = now * 2.5 + i * 0.9; ctx.fillStyle = 'rgba(30,27,75,0.45)'; ctx.beginPath(); ctx.arc(Math.cos(g) * 30, Math.sin(g * 1.3) * 30, 14, 0, Math.PI * 2); ctx.fill(); }
         if (h.heroKey === 'aili') for (let i = 0; i < (h.alDragon || 0); i++) { const g = now * 4 + i * Math.PI;
             for (let j = 0; j < 6; j++) { ctx.fillStyle = `rgba(52,211,153,${1 - j * 0.16})`; ctx.beginPath(); ctx.arc(Math.cos(g - j * 0.22) * 38, Math.sin(g - j * 0.22) * 38, 7 - j, 0, Math.PI * 2); ctx.fill(); } }
         ctx.restore();
@@ -12625,6 +12635,8 @@ function zaDraw() {
         } else if (f.type === 'warn') {   // 延遲爆炸的法陣
             ring(f.r, 0, Math.PI * 2, `rgb(${f.c})`, 3); ctx.fillStyle = `rgba(${f.c},0.35)`; ctx.beginPath(); ctx.arc(0, 0, f.r * k, 0, Math.PI * 2); ctx.fill();
             ring(f.r * 0.65, now * 8, 4.5, `rgba(255,255,255,0.8)`, 2);
+        } else if (f.type === 'smoke') {   // 影分身煙霧
+            for (let i = 0; i < 9; i++) { const g = i * 0.7, d = 12 + 45 * k; ctx.fillStyle = `rgba(49,46,129,${a * 0.6})`; ctx.beginPath(); ctx.arc(Math.cos(g) * d, Math.sin(g) * d, 18 * a + 6, 0, Math.PI * 2); ctx.fill(); }
         } else if (f.type === 'petal') {   // 花瓣爆散
             petals(0, 0, f.r * Math.min(1, k * 2), k * 3, a, 10); ring(f.r * Math.min(1, k * 2), 0, Math.PI * 2, `rgba(251,207,232,${a})`, 5 * a + 1);
         } else if (f.type === 'arc') {   // 弧形斬
@@ -12693,6 +12705,16 @@ function zaDraw() {
     zxRing = function (h, x, y, rad) { if (h.heroKey === 'zhuxing') zaFx.push({ type: 'stars', h, x, y, t: 0, dur: 0.5, r: rad, c: zc(h) }); return ringFx.apply(this, arguments); };
     const xyHit = xyEnhancedAttack;
     xyEnhancedAttack = function (h, t) { zaAdd('dash', h, 0.35, { c: '251,191,36' }); zaFx.push({ type: 'shock', h, x: t.x, y: t.y, t: 0, dur: 0.6, r: 60, c: '251,146,60' }); return xyHit.apply(this, arguments); };
+    const V = '139,92,246';
+    const yhState = h => [yhCds(h)[1], yhCds(h)[2], yhCds(h)[3], h.yh1 && h.yh1.phase, !!h.yhEnh, h.yhUlt && h.yhUlt.stage, h.yhUlt && h.yhUlt.charging].join();
+    const yhook = (fn, play) => function (h, dx, dy) { const before = yhState(h), x = h.x, y = h.y; const out = fn.apply(this, arguments); if (yhState(h) !== before) play(h, Math.atan2(dy, dx), x, y); return out; };
+    const at = (type, h, x, y, dur, o) => zaFx.push(Object.assign({ type, h, x, y, t: 0, dur }, o));
+    yhCastS1 = yhook(yhCastS1, (h, g, x, y) => { at('smoke', h, x, y, 0.7); zaAdd('shock', h, 0.45, { r: 60, c: V }); });
+    yhCastS2 = yhook(yhCastS2, (h, g) => { zaAdd('throw', h, 0.3, { ang: g, c: V }); zaAdd('arc', h, 0.35, { ang: g, r: 50, c: V }); });
+    yhCastS3 = yhook(yhCastS3, (h, g) => { zaAdd('gather', h, 0.8, { r: 80, c: V }); zaAdd('throw', h, 0.3, { ang: g, c: V }); });
+    yhFlyTo = wrap(yhFlyTo, h => { zaAdd('dash', h, 0.45, { c: V }); zaAdd('smoke', h, 0.5); });
+    const yhEnhFire = yhFireEnh;
+    yhFireEnh = function (h, t) { at('slash', h, t.x, t.y, 0.45); at('stars', h, t.x, t.y, 0.45, { r: 55, c: V }); return yhEnhFire.apply(this, arguments); };
     const enh = alEnhHit;
     alEnhHit = function (h, t) { zaAdd('slash', t, 0.4); return enh.apply(this, arguments); };
 })();
