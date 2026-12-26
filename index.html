@@ -3670,7 +3670,8 @@ class Entity {
         }
 
         if (attackerEntity instanceof Hero && attackerEntity !== this && attackerEntity.team !== this.team) {
-            if (attackerEntity.heroKey === 'su') { attackerEntity.suStealth = false; attackerEntity.suStealthLock = 1.5; }   // 蘇：打到敵人才現形
+            if (attackerEntity.heroKey === 'su') { attackerEntity.suStealth = false; attackerEntity.suStealthLock = 3; }
+        if (this.heroKey === 'su') { this.suStealth = false; this.suStealthLock = 3; }   // 蘇：被打到也現形   // 蘇：打到敵人才現形
             if (attackerEntity.heroKey === 'xuanying' && (type === 'physical' || type === 'magical') && xyTier(attackerEntity) >= 3) {
                 let healV = dmg * 0.05 * healMult(attackerEntity);   // 50%～25% 段：造成傷害時恢復傷害的 5% 生命
                 attackerEntity.hp = Math.min(attackerEntity.maxHp, attackerEntity.hp + healV);
@@ -4817,6 +4818,7 @@ function suTick(h) {
     if (h.suCharging) h.attackLockTimer = Math.max(h.attackLockTimer, 2);
     if (h.suS3Timer > 0) h.suS3Timer -= 1 / 60;
     if (h.suStealthLock > 0) h.suStealthLock -= 1 / 60;
+    if (entities.some(t => t instanceof Building && (t.type === 'tower' || t.type === 'core') && t.alive && t.team !== h.team && Math.hypot(t.x - h.x, t.y - h.y) <= (t.attackRange || 300) + h.radius)) { h.suStealth = false; h.suStealthLock = Math.max(h.suStealthLock, 0.1); }   // 進敵塔現形
     if (h.atkCooldown > h._suPrevCd && h.suS3Timer > 0) { h.suS3Timer = 0; if (h.statusText === '蘇·加速') h.statusDuration = 0; }   // 普攻：失去三技的加速
     h._suPrevCd = h.atkCooldown;
     let near = suNearWall(h);
@@ -5831,7 +5833,7 @@ Hero.prototype.update = function() {
         if (!pushing) this.haChannel.released = true;
         else if (this.haChannel.released) this.haChannel = null;
     }
-    if (this.haChannel || (this.alRootT || 0) > 0 || (this.xwLock || 0) > gameTimeSeconds) return;   // 亥犽三技旋轉飛鏢中、愛里大招霸體期間：不能移動
+    if (this.haChannel || (this.alRootT || 0) > 0 || (this.xwLock || 0) > gameTimeSeconds || this.suPlant) return;   // suPlant：放哨鷹時不能走   // 亥犽三技旋轉飛鏢中、愛里大招霸體期間：不能移動
 
     let speedMult = 1.0 + this.equipBonuses.bootSpeed + (this.equipBonuses.moveSpeedPct || 0);
     if (this.outOfCombatTimer >= 300 && this.equipBonuses.hermesOocSpeed > 0) {
@@ -9913,6 +9915,7 @@ zaFx.push({ type: 'rune', h: player, x: px, y: py, t: 0, dur: 2, r: 75 });
 
     if (heroKey === 'liliana') {
         if (skillId === 3) {
+zaAdd('dash', player, 0.45, { c: '232,121,249' }); zaAdd('petal', player, 0.6, { r: 70 }); { const me = player, sx = me.x, sy = me.y; zaFx.push({ type: 'rune', h: me, x: sx, y: sy, t: 0, dur: 0.6, r: 70 }); }
             skillCooldowns[3] = Math.max(3.0, 6.0 - (sLv - 1) * 0.3) * cdrMult;
             let startX = player.x;
             let startY = player.y;
@@ -9964,6 +9967,7 @@ zaFx.push({ type: 'rune', h: player, x: px, y: py, t: 0, dur: 2, r: 75 });
 
         if (player.lilianaForm === 'human') {
             if (skillId === 1) {
+zaFx.push({ type: 'stars', h: player, x: player.x + dirX * Math.min(240, customDist || 200), y: player.y + dirY * Math.min(240, customDist || 200), t: 0, dur: 0.7, r: 80, c: '232,121,249' }); zaAdd('throw', player, 0.3, { ang: Math.atan2(dirY, dirX), c: '232,121,249' }); 
                 skillCooldowns[1] = Math.max(2.5, 6.0 - (sLv - 1) * 0.4) * cdrMult;
                 let tx = player.x + dirX * Math.min(240, customDist || 240);
                 let ty = player.y + dirY * Math.min(240, customDist || 240);
@@ -9977,6 +9981,7 @@ zaFx.push({ type: 'rune', h: player, x: px, y: py, t: 0, dur: 2, r: 75 });
                     }
                 });
             } else if (skillId === 2) {
+zaAdd('throw', player, 0.3, { ang: Math.atan2(dirY, dirX), c: '232,121,249' }); zaAdd('petal', player, 0.4, { r: 40 }); 
                 skillCooldowns[2] = Math.max(3.0, 7.0 - (sLv - 1) * 0.5) * cdrMult;
                 let dmg = calcRandomDmg(450 + (sLv - 1) * 70 + mAtkBonus * 0.5 + krixiPassive);
                 projectiles.push({
@@ -9988,6 +9993,7 @@ zaFx.push({ type: 'rune', h: player, x: px, y: py, t: 0, dur: 2, r: 75 });
             }
         } else {
             if (skillId === 1) {
+zaAdd('arc', player, 0.4, { ang: Math.atan2(dirY, dirX), r: 110, c: '251,113,133' }); zaAdd('line', player, 0.35, { ang: Math.atan2(dirY, dirX), len: 100, w: 90, c: '251,113,133' }); 
                 skillCooldowns[1] = Math.max(3.0, 8.0 - (sLv - 1) * 0.5) * cdrMult;
                 let dmg = calcRandomDmg(400 + (sLv - 1) * 50 + mAtkBonus * 0.5 + krixiPassive);
                 let tx = player.x + dirX * 60;
@@ -10002,6 +10008,7 @@ zaFx.push({ type: 'rune', h: player, x: px, y: py, t: 0, dur: 2, r: 75 });
                     }
                 });
             } else if (skillId === 2) {
+zaAdd('dash', player, 0.5, { c: '251,113,133' }); zaAdd('petal', player, 0.5, { r: 55 }); 
                 let st2 = heroSkillStage['liliana'][2] || { foxStage2Ready: false };
                 if (st2.foxStage2Ready) {
                     st2.foxStage2Ready = false;
@@ -10063,6 +10070,7 @@ zaFx.push({ type: 'rune', h: player, x: px, y: py, t: 0, dur: 2, r: 75 });
         player.x = cSmall.x; player.y = cSmall.y;
 
         if (skillId === 1) {
+zaAdd('shock', player, 0.55, { r: 80, c: '249,115,22' }); zaAdd('arc', player, 0.35, { ang: Math.atan2(dirY, dirX), r: 75, c: '249,115,22' }); 
             skillCooldowns[1] = Math.max(2.0, 6.0 - (sLv - 1) * 0.4) * cdrMult;
             let dmg = calcRandomDmg(500 + (sLv - 1) * 50 + mAtkBonus * 0.5 + krixiPassive);
             let tx = player.x + dirX * 60;
@@ -10078,6 +10086,7 @@ zaFx.push({ type: 'rune', h: player, x: px, y: py, t: 0, dur: 2, r: 75 });
                 }
             });
         } else if (skillId === 2) {
+zaAdd('throw', player, 0.35, { ang: Math.atan2(dirY, dirX), c: '249,115,22' }); zaAdd('gather', player, 0.25, { r: 55, c: '249,115,22' }); 
             skillCooldowns[2] = Math.max(2.0, 5.0 - (sLv - 1) * 0.6) * cdrMult;
             let dmg = calcRandomDmg(800 + (sLv - 1) * 100 + mAtkBonus * 1.0 + krixiPassive);
             let slowPct = Math.min(0.80, 0.40 + (sLv - 1) * 0.08);
@@ -10090,6 +10099,7 @@ zaFx.push({ type: 'rune', h: player, x: px, y: py, t: 0, dur: 2, r: 75 });
                 slowPct: slowPct, mDefPen: mDefPen
             });
         } else if (skillId === 3) {
+zaAdd('dash', player, 0.6, { c: '249,115,22' }); zaAdd('line', player, 0.5, { ang: Math.atan2(dirY, dirX), len: 150, w: 70, c: '249,115,22' }); 
             skillCooldowns[3] = Math.max(6.0, 14.0 - (sLv - 1) * 3.0) * cdrMult;
             let perHit = 420 + (sLv - 1) * 60 + mAtkBonus * 1.0 + krixiPassive;
             let tx = player.x + dirX * 150;
@@ -10293,6 +10303,7 @@ zaFx.push({ type: 'stab', h: player, x: player.x, y: player.y, t: 0, dur: 0.18, 
             }
             if (targetEnemy) {
                 player.addValheinPassiveStack();
+                zaFx.push({ type: 'bolt', h: player, x: player.x, y: player.y, tx: targetEnemy.x, ty: targetEnemy.y, t: 0, dur: 0.45, c: '250,204,21' });
                 targetEnemy.takeDamage(hitDmg, player.team, 'physical', player);
                 applyEquipmentSkillHitBonus(player, targetEnemy);
                 damageTexts.push({ x: targetEnemy.x, y: targetEnemy.y - 45, value: `${Math.floor(hitDmg)}`, color: '#ffd700', life: 0.9 });
@@ -10319,11 +10330,13 @@ zaFx.push({ type: 'stab', h: player, x: player.x, y: player.y, t: 0, dur: 0.18, 
             }
             if (targetEnemy) {
                 player.addValheinPassiveStack();
+                zaFx.push({ type: 'bolt', h: player, x: player.x, y: player.y, tx: targetEnemy.x, ty: targetEnemy.y, t: 0, dur: 0.45, c: '96,165,250' });
                 skillEffects.push({ x: targetEnemy.x, y: targetEnemy.y, life: 0.35, size: 55, color: 'rgba(255, 215, 0, 0.8)', team: player.team });
                 if (targetEnemy instanceof Hero) targetEnemy.applyStun(0.5);
                 damageTexts.push({ x: targetEnemy.x, y: targetEnemy.y - 45, value: '暈眩 0.5秒！', color: '#ffd700', life: 1.0 });
             }
         } else if (skillId === 3) {
+zaAdd('fan', player, 0.6, { ang: Math.atan2(dirY, dirX), c: '251,191,36' }); zaAdd('gather', player, 0.25, { r: 45, c: '251,191,36' }); 
             skillCooldowns[3] = Math.max(5.0, 15.0 - (sLv - 1) * 2.0) * cdrMult;
             player.valheinPassiveStacks = 4;
             player.valheinPassiveTimer = 300;
@@ -10901,7 +10914,7 @@ function updateSkillUI() {
     for (let i = 1; i <= 3; i++) {
         let chEl = document.getElementById(`charge-${i}`), swEl = document.getElementById(`sweep-${i}`);
         if (!chEl || !swEl) continue;
-        if (player.heroKey === 'su' && player.suCharges) {
+        if (player.heroKey === 'su' && player.suCharges && i <= 2) {
             chEl.classList.remove('hidden'); swEl.classList.remove('hidden');
             chEl.innerText = player.suCharges[i];
             let iv = suInterval(player, i);
@@ -10981,7 +10994,7 @@ function updateSkillUI() {
 function isVisibleToTeam(e, team) {
     if (testMode) { if (testView === 'all') return true; team = testView; if (e.team === team) return true; }   // 測試模式：可切換視野
     if (sentinels.some(st => st.team === team && Math.hypot(st.x - e.x, st.y - e.y) <= st.r + e.radius)) return true;
-    return entities.some(v => v.alive && v.team === team && (v instanceof Hero || v instanceof Minion || (v instanceof Building && v.type === 'tower')) && Math.hypot(v.x - e.x, v.y - e.y) <= 300 + e.radius);
+    return entities.some(v => v.alive && v.team === team && (v instanceof Hero || v instanceof Minion || (v instanceof Building && (v.type === 'tower' || v.type === 'core'))) && Math.hypot(v.x - e.x, v.y - e.y) <= 300 + e.radius);
 }
 
 let minimapFrame = 0;
@@ -11084,11 +11097,12 @@ function drawMinimap() {
     const sources = [];
     entities.forEach(e => {
         if (!e.alive || !view.includes(e.team)) return;
-        if (e instanceof Hero || e instanceof Minion || (e instanceof Building && e.type === 'tower')) sources.push(e);
+        if (e instanceof Hero || e instanceof Minion || (e instanceof Building && (e.type === 'tower' || e.type === 'core'))) sources.push(e);
     });
     c.fillStyle = 'rgba(125, 211, 252, 0.22)';
-    sources.forEach(e => { c.beginPath(); c.arc(e.x * k, e.y * k, 300 * k, 0, Math.PI * 2); c.fill(); });
-    const visible = (e) => sources.some(v => Math.hypot(v.x - e.x, v.y - e.y) <= 300 + e.radius);
+    sentinels.forEach(st => { if (view.includes(st.team)) sources.push(st); });   // 哨鷹視野
+    sources.forEach(e => { c.beginPath(); c.arc(e.x * k, e.y * k, (e.r || 300) * k, 0, Math.PI * 2); c.fill(); });
+    const visible = (e) => sources.some(v => Math.hypot(v.x - e.x, v.y - e.y) <= (v.r || 300) + e.radius);
 
     // 建築
     entities.forEach(e => {
@@ -11441,7 +11455,7 @@ function gameLoopCore() {
     viewZoomTarget = testMode ? testZoom : 1;   // 測試模式可雙指縮放
     if (player && player.heroKey === 'su' && activeSkillDrag && activeSkillDrag.charge) {
         let rngNow = 200 + 400 * Math.min(1, (performance.now() - activeSkillDrag.startT) / 2000);
-        viewZoomTarget = Math.max(0.4, Math.min(1, (canvas.width * 0.5) / (rngNow + 200))) * getViewMul();   // 蓄力時視野拉遠：可看到最大範圍外再多 200
+        viewZoomTarget = Math.max(0.4, Math.min(1, (canvas.width * 0.5) / (rngNow + 200))) ;   // 蓄力時視野拉遠：可看到最大範圍外再多 200
     }
     viewZoom += (viewZoomTarget - viewZoom) * 0.15;
     ctx.save();
@@ -12167,7 +12181,7 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.1.9）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.2.3）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center">${session ? '<button id="acc-change" style="padding:8px 16px">修改密碼</button> ' : ''}<button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
@@ -12247,7 +12261,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 1.1.9），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 1.2.3），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12297,7 +12311,7 @@ var testZoom = 1, pinchDist = 0;
 <script>
 // ===== 更新公告（只保留最新一版；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
 const CHANGELOG = [   // 只放最新版本
-    ['版本 1.1.9　2026/12/25', ['愛里一技能傷害：600（+80）+140% 物攻', '亥犽普攻間隔/硬直改為 0.4/0.15，基礎傷害 96 → 80', '颯枷大招法球基礎傷害 750，冷卻改為 30（-1）']]
+    ['版本 1.2.3　2026/12/25', ['凡恩、莉莉安、拉茲新增技能動畫']]
 ];
 addBtn(document.getElementById('menu-screen'), '📢 更新公告', () => openBox('<h3>更新公告</h3>' +
     CHANGELOG.map(([time, list]) => `<h4>${time}</h4><ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join('')),
@@ -12515,6 +12529,32 @@ function zaDraw() {
         ctx.fillStyle = `rgb(${c})`; ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(0, -9); ctx.lineTo(4, 0); ctx.lineTo(0, 9); ctx.fill();
         star(-L * 1.4, Math.sin(now * 20 + q.x) * 8, 5, now * 6, `rgba(${c},0.9)`); ctx.restore(); });
     xyOrbs.forEach(o => { trail(o, '251,146,60', 11); ctx.save(); ctx.translate(o.x, o.y); ring(10, now * 12, 4, 'rgba(56,189,248,0.95)', 3); ctx.restore(); });   // 狐火法球
+    const gun = (x, y, g, al) => { ctx.save(); ctx.globalAlpha = al; ctx.translate(x, y); ctx.rotate(g); ctx.scale(0.95, Math.cos(g) < 0 ? -0.95 : 0.95); ctx.translate(20, 4);
+        const box = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+        ctx.fillStyle = '#92400e'; ctx.beginPath(); ctx.moveTo(-14, -5); ctx.lineTo(8, -5); ctx.lineTo(8, 4); ctx.lineTo(-14, 11); ctx.fill();   // 槍托
+        box('#374151', 8, -6, 30, 11); box('#111827', 38, -4, 38, 5); box('#111827', 74, -6, 9, 9);   // 槍身、槍管、槍口
+        box('#4b5563', 14, -15, 22, 6); box('#38bdf8', 36, -15, 3, 6); box('#111827', 18, -9, 3, 4); box('#111827', 30, -9, 3, 4);   // 瞄準鏡
+        box('#1f2937', 16, 5, 6, 11); ctx.restore(); };
+    if (chalAim && player && player.alive && challengerCooldown <= 0) {   // 挑戰者技能指示器
+        const id = getChal().id, dx = chalAim.x - chalAim.x0, dy = chalAim.y - chalAim.y0, len = Math.hypot(dx, dy);
+        const c = isOverCancelZone(chalAim.x, chalAim.y) ? '239,68,68' : '56,189,248';
+        ctx.save(); ctx.translate(player.x, player.y);
+        if (id === 'blink') {   // 方向箭頭（沒拖曳時和實際施放一樣，看搖桿方向）
+            const g = len > 14 ? Math.atan2(dy, dx) : Math.atan2(joystickDir.y || 0, joystickDir.x || 1);
+            ctx.rotate(g); ctx.fillStyle = `rgba(${c},0.3)`; ctx.fillRect(0, -16, 150, 32);
+            ctx.fillStyle = `rgba(${c},0.9)`; ctx.beginPath(); ctx.moveTo(150, -26); ctx.lineTo(184, 0); ctx.lineTo(150, 26); ctx.fill();
+            ring(150, -0.25, 0.5, `rgba(${c},0.8)`, 3);
+        } else {   // 範圍圈
+            const R = id === 'heal' ? 240 : ['slash', 'stun', 'weaken'].includes(id) ? 150 : 45;
+            ctx.fillStyle = `rgba(${c},0.15)`; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill(); ring(R, 0, Math.PI * 2, `rgba(${c},0.9)`, 3);
+        }
+        ctx.restore();
+    }
+    projectiles.forEach(q => {   // 拉茲火球、莉莉安法球
+        if (!q.isRazFireball && !q.isLilianaOrb) return;
+        const c = q.isRazFireball ? '249,115,22' : '232,121,249', g = Math.atan2(q.targetY - q.startY, q.targetX - q.startX);
+        for (let i = 6; i >= 0; i--) { ctx.fillStyle = `rgba(${c},${0.85 - i * 0.12})`; ctx.beginPath(); ctx.arc(q.x - Math.cos(g) * i * 11, q.y - Math.sin(g) * i * 11 + Math.sin(now * 25 + i) * i * 1.5, q.radius * (1 - i * 0.11), 0, Math.PI * 2); ctx.fill(); }
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(q.x, q.y, q.radius * 0.4, 0, Math.PI * 2); ctx.fill(); });
     entities.forEach(h => {   // 持續型：亥犽大招旋風、愛里的「龍」
         if (!h.alive || (camOverride && !isVisibleToTeam(h, player.team))) return;
         ctx.save(); ctx.translate(h.x, h.y);
@@ -12530,6 +12570,7 @@ function zaDraw() {
         if (h.heroKey === 'xuanying' && (h.xyEnergy || 0) >= 100) for (let i = 0; i < Math.min(3, Math.floor(h.xyEnergy / 100)); i++) {   // 能量每 100 一團狐火
             const g = now * 3 + i * Math.PI * 2 / 3, x = Math.cos(g) * 40, y = Math.sin(g) * 40;
             ctx.fillStyle = 'rgba(251,191,36,0.9)'; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.moveTo(x - 6, y); ctx.lineTo(x, y - 17); ctx.lineTo(x + 6, y); ctx.fill(); }
+        if (h.heroKey === 'su' && h.suCharging && activeSkillDrag && h.isPlayer) gun(0, 0, Math.atan2(activeSkillDrag.dirY, activeSkillDrag.dirX), 1);
         if (h.heroKey === 'aili') for (let i = 0; i < (h.alDragon || 0); i++) { const g = now * 4 + i * Math.PI;
             for (let j = 0; j < 6; j++) { ctx.fillStyle = `rgba(52,211,153,${1 - j * 0.16})`; ctx.beginPath(); ctx.arc(Math.cos(g - j * 0.22) * 38, Math.sin(g - j * 0.22) * 38, 7 - j, 0, Math.PI * 2); ctx.fill(); } }
         ctx.restore();
@@ -12550,6 +12591,17 @@ function zaDraw() {
         } else if (f.type === 'stars') {   // 星爆
             const R = f.r * Math.min(1, k * 2.5); ring(R, 0, Math.PI * 2, `rgba(${f.c},${a})`, 8 * a + 1); ring(R * 0.55, 0, Math.PI * 2, `rgba(255,255,255,${a})`, 2);
             for (let i = 0; i < 9; i++) { const g = i * 0.7 + k * 2; star(Math.cos(g) * R * 0.8, Math.sin(g) * R * 0.8, 9 * a + 2, g, `rgba(${f.c},${a})`); }
+        } else if (f.type === 'gun') {   // 開槍後短暫留著
+            gun(f.h.x - f.x - Math.cos(f.ang) * 8 * a, f.h.y - f.y - Math.sin(f.ang) * 8 * a, f.ang, Math.min(1, a * 2));
+        } else if (f.type === 'bolt') {   // 凡恩飛鏢：飛向目標後爆開
+            const ex = f.tx - f.x, ey = f.ty - f.y, q = Math.min(1, f.t / 0.15);
+            if (q < 1) { ctx.translate(ex * q, ey * q); ctx.rotate(Math.atan2(ey, ex)); ctx.strokeStyle = `rgba(${f.c},0.6)`; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(-60, 0); ctx.lineTo(0, 0); ctx.stroke();
+                ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(0, -10); ctx.lineTo(6, 0); ctx.lineTo(0, 10); ctx.fill(); }
+            else { ctx.translate(ex, ey); const b = (f.t - 0.15) / 0.3; for (let i = 0; i < 8; i++) { const g = i * Math.PI / 4; ctx.strokeStyle = `rgba(${f.c},${1 - b})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(Math.cos(g) * 15, Math.sin(g) * 15); ctx.lineTo(Math.cos(g) * (25 + 45 * b), Math.sin(g) * (25 + 45 * b)); ctx.stroke(); } }
+        } else if (f.type === 'fan') {   // 凡恩大招：扇形牌刃
+            ctx.rotate(f.ang); for (let i = -3; i <= 3; i++) { ctx.save(); ctx.rotate(i * 0.17); ctx.translate(30 + 210 * Math.min(1, k * 1.8), 0); ctx.rotate(k * 14 + i);
+                ctx.fillStyle = `rgba(${f.c},${a})`; ctx.fillRect(-7, -11, 14, 22); ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 2; ctx.strokeRect(-7, -11, 14, 22); ctx.restore(); }
+            ring(240 * Math.min(1, k * 1.8), -0.6, 1.2, `rgba(${f.c},${a})`, 6);
         } else if (f.type === 'petal') {   // 花瓣爆散
             petals(0, 0, f.r * Math.min(1, k * 2), k * 3, a, 10); ring(f.r * Math.min(1, k * 2), 0, Math.PI * 2, `rgba(251,207,232,${a})`, 5 * a + 1);
         } else if (f.type === 'arc') {   // 弧形斬
@@ -12599,6 +12651,7 @@ function zaDraw() {
     alCastS2 = hook(alCastS2, alCds, 2, h => zaAdd('dash', h, 0.45, { c: '52,211,153' }));
     alCastS3 = hook(alCastS3, alCds, 3, h => zaAdd('array', h, 1.2));
     const wrap = (fn, play) => function () { const out = fn.apply(this, arguments); play.apply(this, arguments); return out; };
+    suFire = wrap(suFire, (h, dx, dy) => zaAdd('gun', h, 0.5, { ang: Math.atan2(dy, dx) }));
     suFire = wrap(suFire, (h, dx, dy) => zaAdd('throw', h, 0.3, { ang: Math.atan2(dy, dx), c: '250,204,21' }));
     suPlaceSentinel = wrap(suPlaceSentinel, h => zaAdd('pulse', h, 1, { r: 150 }));
     sjDash = wrap(sjDash, h => zaAdd('dash', h, 0.45, { c: '167,139,250' }));
@@ -12619,6 +12672,17 @@ function zaDraw() {
     xyEnhancedAttack = function (h, t) { zaAdd('dash', h, 0.35, { c: '251,191,36' }); zaFx.push({ type: 'shock', h, x: t.x, y: t.y, t: 0, dur: 0.6, r: 60, c: '251,146,60' }); return xyHit.apply(this, arguments); };
     const enh = alEnhHit;
     alEnhHit = function (h, t) { zaAdd('slash', t, 0.4); return enh.apply(this, arguments); };
+})();
+</script>
+<script>
+// ===== 挑戰者技能按住時的指示器 =====
+var chalAim = null;
+(() => {
+    const btn = document.getElementById('btn-challenger-spell');
+    btn.addEventListener('pointerdown', e => { if (isRunning && !testMode) chalAim = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; });
+    window.addEventListener('pointermove', e => { if (chalAim && chalAim.id === e.pointerId) { chalAim.x = e.clientX; chalAim.y = e.clientY; } }, true);
+    const end = e => { if (chalAim && chalAim.id === e.pointerId) chalAim = null; };
+    window.addEventListener('pointerup', end, true); window.addEventListener('pointercancel', end, true);
 })();
 </script>
 </body>
