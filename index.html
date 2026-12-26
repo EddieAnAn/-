@@ -596,7 +596,7 @@
                 <div style="display:flex; flex-direction:column; align-items:center; gap:3px;">
                     <div class="mode-select-btn" id="btn-mode-ranked" style="border-color:#f3c654;">
                         <span class="icon" style="color:#f3c654;">🏆</span>
-                        <span class="label" style="color:#f3c654;">排位賽</span>
+                        <span class="label" style="color:#f3c654;">牌位賽</span>
                     </div>
                     <span id="ranked-record-label" style="font-size:0.7rem; color:#94a3b8; white-space:nowrap;">戰績 0勝0敗</span>
                 </div>
@@ -627,7 +627,7 @@
                 <button id="btn-mode-close" style="background:none; border:none; color:#e2e8f0; font-size:1.3rem; cursor:pointer;">✕</button>
             </div>
             <div style="display:flex; flex-direction:column; gap:10px; padding:14px;">
-                <div class="mode-pick-btn" data-pick="ranked" style="border-color:#f3c654; color:#f3c654;">🏆 排位賽</div>
+                <div class="mode-pick-btn" data-pick="ranked" style="border-color:#f3c654; color:#f3c654;">🏆 牌位賽</div>
                 <div class="mode-pick-btn" data-pick="1v1">1v1</div>
                 <div class="mode-pick-btn" data-pick="3v3">3v3</div>
                 <div class="mode-pick-btn" data-pick="test1v1" style="border-color:#22c55e; color:#86efac;">🧪 測試 1v1（全 AI）</div>
@@ -639,7 +639,7 @@
     <div id="rank-screen" class="rank-overlay hidden">
         <button class="rank-cancel hidden" id="btn-rank-cancel">取消 ✕</button>
         <div class="rank-left">
-            <div class="rank-left-title">排位積分</div>
+            <div class="rank-left-title">牌位積分</div>
             <div class="rank-left-pts"><span id="rank-pts-cur">0</span><small>/100</small></div>
             <div class="rank-left-sub">滿100分即得 <span style="color:#fde047;">★</span></div>
         </div>
@@ -1256,7 +1256,7 @@ function buyItemForHero(hero, itemId) {
     let item = ITEM_DB[itemId];
     if (!item) return false;
     if (rankedMode && item.category === 'test') return false;
-    if (item.category === 'test') hero.usedTestItem = true;   // 排位賽不能買測試裝備
+    if (item.category === 'test') hero.usedTestItem = true;   // 牌位賽不能買測試裝備
 
     if (item.isBoot && itemId !== 'boots') {
         let hasOtherBoot = hero.inventory.some(id => ITEM_DB[id] && ITEM_DB[id].isBoot && id !== 'boots');
@@ -1706,7 +1706,7 @@ function renderShopModal() {
     } else {
         items = Object.values(ITEM_DB).filter(it => currentShopCategory === 'all' || it.category === currentShopCategory);
     }
-    if (rankedMode) items = items.filter(it => it.category !== 'test');   // 排位賽沒有測試裝備
+    if (rankedMode) items = items.filter(it => it.category !== 'test');   // 牌位賽沒有測試裝備
     if (!items.some(it => it.id === selectedShopItemId) && items.length > 0) {
         selectedShopItemId = items[0].id;
     }
@@ -2283,7 +2283,7 @@ function applyChallengerHud() {
     const bn = document.getElementById('bp-cs-name'); if (bn) bn.innerText = c.name;
 }
 
-// ================= 排位賽：BP（禁用／選用）=================
+// ================= 牌位賽：BP（禁用／選用）=================
 let rankedMode = false;
 let rankedLineup = null;   // { blue:[k,k,k], red:[k,k,k], humanSlot }
 let bpState = null;
@@ -2673,7 +2673,7 @@ function castHealSpell() {
 }
 
 function openHeroPick() {
-    rankedMode = false; rankedLineup = null;   // 從一般入口進來：不是排位賽
+    rankedMode = false; rankedLineup = null;   // 從一般入口進來：不是牌位賽
     testPick = null; testMode = false;
     document.getElementById('pick-screen').classList.remove('test-pick');
     document.getElementById('menu-screen').classList.add('hidden');
@@ -2846,7 +2846,7 @@ function drawCoreExplosion() {
     }
     ctx.restore();
 }
-// ================= 排位賽：段位系統 =================
+// ================= 牌位賽：段位系統 =================
 const RANK_TIERS = [
     { name: '青銅', subs: 3, c1: '#e0a070', c2: '#8a5a2b' },
     { name: '白銀', subs: 3, c1: '#f1f5f9', c2: '#94a3b8' },
@@ -2887,8 +2887,8 @@ function rankEmblemSVG(c1, c2) {
         <path d="M100 52 L100 140" stroke="${c2}" stroke-width="6" stroke-linecap="round"/><path d="M86 76 L114 76" stroke="${c2}" stroke-width="6" stroke-linecap="round"/>
         <circle cx="100" cy="36" r="7" fill="${c1}" stroke="#fff6d8" stroke-width="1.5"/></svg>`;
 }
-let rankScreenMode = 'enter';   // 'enter'：按排位賽按鈕後；'result'：排位賽結束後
-let pendingRankResult = null;   // 剛打完的排位賽結算資料
+let rankScreenMode = 'enter';   // 'enter'：按牌位賽按鈕後；'result'：牌位賽結束後
+let pendingRankResult = null;   // 剛打完的牌位賽結算資料
 function rankPointsNow() { return Math.max(0, Math.floor(currentUserData.rankPoints || 0)); }
 function renderRankScreen(points, res) {
     const info = rankInfo(points);
@@ -2902,7 +2902,7 @@ function renderRankScreen(points, res) {
     chEl.innerText = ''; dEl.innerHTML = '';
     if (res) {
         const fmt = v => v >= 0 ? `<span class="rd-plus">+${v}</span>` : `<span class="rd-minus">${v}</span>`;
-        let h = `<div class="rd-row main"><span>排位積分</span>${fmt(res.delta)}</div>`;
+        let h = `<div class="rd-row main"><span>牌位積分</span>${fmt(res.delta)}</div>`;
         res.items.forEach(it => { h += `<div class="rd-row"><span>${it.label}</span>${fmt(it.value)}</div>`; });
         h += `<div class="rd-row info"><span>結算分數</span><span>${res.score.toFixed(1)}</span></div>`;
         dEl.innerHTML = h;
@@ -2932,7 +2932,7 @@ function rankContinue() {
 }
 function rankShowOff() {
     const info = rankInfo(rankScreenMode === 'result' && pendingRankResult ? pendingRankResult.after : rankPointsNow());
-    const txt = `我在排位賽的段位是【${info.name}${info.legend ? ' ★' + info.stars : ''}】！`;
+    const txt = `我在牌位賽的段位是【${info.name}${info.legend ? ' ★' + info.stars : ''}】！`;
     const btn = document.getElementById('btn-rank-show');
     const done = () => { btn.innerText = '已複製戰績！'; setTimeout(() => { btn.innerText = '炫耀一下'; }, 1500); };
     try { navigator.clipboard.writeText(txt).then(done, done); } catch (e) { done(); }
@@ -3003,7 +3003,7 @@ function showResultScreen(winnerTeam, reasonText) {
         });
         saveUserData();
     }
-    if (rankedMode) {   // 排位賽：記錄戰績（玩家永遠是藍方，所以 win 就代表玩家贏）
+    if (rankedMode) {   // 牌位賽：記錄戰績（玩家永遠是藍方，所以 win 就代表玩家贏）
         if (!currentUserData.rankedRecord) currentUserData.rankedRecord = { wins: 0, losses: 0 };
         if (win) currentUserData.rankedRecord.wins++; else currentUserData.rankedRecord.losses++;
         pendingRankResult = computeRankSettlement(win);
@@ -3119,7 +3119,7 @@ function showLoadingScreen(onDone) {
 }
 
 function confirmStartGame() {
-    matchAiLevel = rankedMode ? rankToAiLevel(rankInfo(rankPointsNow())) : selectedAiLevel;   // 排位賽：AI 等級依你的段位；一般場／測試：你在選角畫面選的等級
+    matchAiLevel = rankedMode ? rankToAiLevel(rankInfo(rankPointsNow())) : selectedAiLevel;   // 牌位賽：AI 等級依你的段位；一般場／測試：你在選角畫面選的等級
     document.getElementById('pick-screen').classList.add('hidden');
     document.getElementById('hud-layer').classList.remove('hidden');
     document.getElementById('top-hud').classList.remove('hidden');
@@ -3134,7 +3134,7 @@ function confirmStartGame() {
     activeSkillDrag = null;
     preorderedItemId = null; preorderSlots = [null, null, null, null, null, null]; shopBarMode = 'equip'; poSwapSel = -1; currentShopCategory = 'attack'; clearBannerQueue();
     document.querySelectorAll('[data-shop-cat]').forEach(b => b.classList.toggle('active', b.dataset.shopCat === 'attack'));
-    { const tb = document.querySelector('[data-shop-cat="test"]'); if (tb) tb.style.display = rankedMode ? 'none' : ''; }   // 排位賽隱藏「測試」分類
+    { const tb = document.querySelector('[data-shop-cat="test"]'); if (tb) tb.style.display = rankedMode ? 'none' : ''; }   // 牌位賽隱藏「測試」分類
 
     resetHeroSkillStage();
     settingsOpen = false; { let sm = document.getElementById('settings-modal'); if (sm) sm.classList.add('hidden'); }
@@ -3146,11 +3146,11 @@ function confirmStartGame() {
     if (gameMode === '3v3') {
         let pool;
         if (rankedMode && rankedLineup) {
-            pool = [...rankedLineup.blue, ...rankedLineup.red];   // 排位賽：沿用 BP 結果，不再隨機
+            pool = [...rankedLineup.blue, ...rankedLineup.red];   // 牌位賽：沿用 BP 結果，不再隨機
         } else {
             const allKeys = Object.keys(HERO_DB);
             const shuf = a => { for (let i = a.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-            pool = [selectedHeroKey, ...shuf(allKeys.filter(k => k !== selectedHeroKey)).slice(0, 2), ...shuf(allKeys.slice()).slice(0, 3)];   // 一般場：雙方可以有一樣的角色（同隊不重複；排位賽不變）
+            pool = [selectedHeroKey, ...shuf(allKeys.filter(k => k !== selectedHeroKey)).slice(0, 2), ...shuf(allKeys.slice()).slice(0, 3)];   // 一般場：雙方可以有一樣的角色（同隊不重複；牌位賽不變）
         }
         blueCore = new Building(450, MAP_SIZE - 450, 'blue', 'core');
         redCore = new Building(MAP_SIZE - 450, 450, 'red', 'core');
@@ -3174,7 +3174,7 @@ function confirmStartGame() {
             entities.push(new Building(fountainPos('blue').x, fountainPos('blue').y, 'blue', 'fountain'), new Building(fountainPos('red').x, fountainPos('red').y, 'red', 'fountain'));
             entities.push(blueCore, redCore, blueTower, redTower, blueTower2, redTower2, ...aiHeroes);
         } else {
-        let humanSlot = (rankedMode && rankedLineup) ? rankedLineup.humanSlot : 0;   // 排位賽：玩家在藍方的第幾個位置是 BP 時隨機決定的
+        let humanSlot = (rankedMode && rankedLineup) ? rankedLineup.humanSlot : 0;   // 牌位賽：玩家在藍方的第幾個位置是 BP 時隨機決定的
         let blueKeys = pool.slice(0, 3), redKeys = pool.slice(3, 6);
         let allyKeys = blueKeys.filter((_, i) => i !== humanSlot);
         let sb0 = spawnPos('blue', 0), sb1 = spawnPos('blue', 1), sb2 = spawnPos('blue', 2), sr0 = spawnPos('red', 0), sr1 = spawnPos('red', 1), sr2 = spawnPos('red', 2);
@@ -4023,7 +4023,7 @@ class Minion extends Entity {
         if (nearestTarget && minDist <= this.range) {
             if (this.atkCooldown === 0) {
                 this.atkCooldown = 60;
-                let dmg = calcRandomDmg(this.atk);
+                let dmg = calcRandomDmg(this.atk * 0.6);   // 小兵傷害 *0.6
                 nearestTarget.takeDamage(dmg, this.team, 'physical', this);
                 damageTexts.push({ x: nearestTarget.x, y: nearestTarget.y - 35, value: `${Math.floor(dmg)}`, color: '#f3c654', life: 0.8 });
             }
@@ -4049,12 +4049,12 @@ class Minion extends Entity {
         if (lastHitter && !contributors.includes(lastHitter)) contributors.push(lastHitter);
         let goldShare = contributors.length > 0 ? baseGold / contributors.length : 0;
         const goldFor = (h) => Math.floor(contributors.includes(h) ? (h === lastHitter ? goldShare * 1.2 : goldShare) : 0);
-        contributors.forEach(h => { if (!h.alive) h.gainExpAndGold(0, goldFor(h)); });
+        contributors.forEach(h => { if (!h.alive) { goldAt = this; h.gainExpAndGold(0, goldFor(h)); } });
 
         entities.forEach(e => {
             if (e instanceof Hero && e.alive && e.team === sourceTeam) {
                 let giveGold = goldFor(e);
-                e.gainExpAndGold(baseExp, giveGold);
+                goldAt = this; e.gainExpAndGold(baseExp, giveGold);
                 if (e.heroKey === 'butterfly') {
                     e.butterflyStacks = Math.min(3, e.butterflyStacks + 1);
                 }
@@ -4134,7 +4134,7 @@ class StarBeast extends Minion {   // 獵星的星獸：繼承 Minion 才能沿�
             }
             if (this.owner) this.owner.lxBigBeast = null;
         } else {
-            if (attackerEntity instanceof Hero && attackerEntity.team === sourceTeam) attackerEntity.gainExpAndGold(0, 2);   // 每隻星獸 2 塊錢
+            if (attackerEntity instanceof Hero && attackerEntity.team === sourceTeam) { goldAt = this; attackerEntity.gainExpAndGold(0, 2); }   // 每隻星獸 2 塊錢
             if (this.owner) this.owner.lxBeastCount = Math.max(0, (this.owner.lxBeastCount || 0) - 1);
         }
     }
@@ -4625,6 +4625,7 @@ class Hero extends Entity {
     }
 
     gainExpAndGold(expAmt, goldAmt) {
+        if (goldAt && goldAmt > 0 && this.isPlayer && !testMode) zaFx.push({ type: 'coin', h: this, x: goldAt.x, y: goldAt.y, t: 0, dur: 1.3, v: Math.round(goldAmt) });   // 只顯示自己賺的
         this.gold += goldAmt; this.goldTotal = (this.goldTotal || 300) + goldAmt;
         this.totalEarnedGold += goldAmt;
         if (this.isPlayer) { currentUserData.gold = this.gold; saveUserData(); }
@@ -4679,30 +4680,34 @@ class Hero extends Entity {
         let streak = Math.min(7, this.killStreak || 0);
         this.killStreak = 0;
         let headlines = [];
+        const life = (this.kills || 0) + (this.assists || 0) - (this.lifeBase || 0); this.lifeBase = (this.kills || 0) + (this.assists || 0);
+        let shutdown = false;
         let isFirstBlood = !hasFirstBloodOccurred;
         if (isFirstBlood) { hasFirstBloodOccurred = true; headlines.push('首殺（獎金*1.3）'); }
         if (killer) {
             killer.killStreak = (killer.killStreak || 0) + 1;
-            killer.multiKillCount = (killer.multiKillCount || 0) + 1;   // 脫戰前連續擊殺（脫戰時歸零）
-            let reward = Math.max(0, 200 + 50 * streak - 10 * assisters.length);
+            if (gameTimeSeconds - (killer.lastKillAt ?? -99) > 15) killer.multiKillCount = 0;
+            killer.multiKillCount = (killer.multiKillCount || 0) + 1;   // 15 秒內再次擊殺才算連殺
+            killer.lastKillAt = gameTimeSeconds;
+            let reward = Math.max(150, Math.min(500, 200 + life * 30));   // 依對方這一生的擊殺＋助攻
+            if (reward > 300) shutdown = true;
             if (isFirstBlood) reward = Math.round(reward * 1.3);
-            killer.gainExpAndGold(50, reward);
+            goldAt = this; killer.gainExpAndGold(50, reward);
             let mk = killer.multiKillCount;
             if (mk >= 2) headlines.push(['', '', '雙殺', '三殺', '四殺', '五殺'][Math.min(5, mk)]);
         }
-        assisters.forEach(h => h.gainExpAndGold(20, 100 + Math.round(200 / 7 * streak)));
+        goldAt = this; assisters.forEach(h => h.gainExpAndGold(20, 100 + Math.round(200 / 7 * streak)));
         assisters.forEach(h => { if (h.heroKey === 'kegelus') kgAddAquarium(h, 4); });   // 助攻：水族館 +4
         assisters.forEach(h => { if (h.heroKey === 'yingren') { yhRefreshSkills(h); if (h.yhUlt) h.yhUlt.killed = true; } });   // 影刃：助攻刷新一二技
         if (killer) {
             let foes = entities.filter(e => e instanceof Hero && e.team === this.team);
             if (foes.length > 1 && foes.every(e => !e.alive)) headlines.push('ACE');
-            let ks = killer.killStreak;
-            if (ks === 5) headlines.push('殺人如麻');
-            else if (ks === 10) headlines.push('快要成神了');
-            else if (ks === 15) headlines.push('已經成為傳說了');
-            else if (ks > 15 && ks % 5 === 0) headlines.push('傳說降臨');
+            killer.fame = (killer.fame || 0) + 1;
+            const said = killer.fameSaid || (killer.fameSaid = {});   // 每個稱號一場只拿一次
+            [[5, '殺人如麻'], [10, '已經抵擋不住了'], [15, '快要成神了'], [20, '已經成為傳說了']].forEach(([n, t]) => { if (killer.fame >= n && !said[n]) { said[n] = 1; headlines.push(t); } });
         }
-        showKillFeed(killer, this, assisters, attackerEntity, headlines);
+        this.fame = (this.fame || 0) - 3;   // 稱號分數可以是負的
+        showKillFeed(killer, this, assisters, attackerEntity, headlines, shutdown);
         this.lastHeroAttacker = null;
 
         if (this.isPlayer) {
@@ -5749,8 +5754,7 @@ Hero.prototype.update = function() {
     if (this.isReviving || this.isStunned || this.isCastingAction || this.lgStand) return;
 
     this.outOfCombatTimer++;
-    if (this.outOfCombatTimer >= 300) this.multiKillCount = 0;
-
+    
     if (this.equipBonuses.hasLongevityOoc && this.outOfCombatTimer >= 300 && this.hp < this.maxHp) {
         this.hp = Math.min(this.maxHp, this.hp + ((this.maxHp * 0.05) / 60) * healMult(this));
     }
@@ -6034,7 +6038,7 @@ function rankToAiLevel(info) {   // 段位 → AI 等級
     if (id <= 12) return 6; if (id <= 15) return 7; if (id <= 18) return 8; if (id <= 21) return 9; return 10;
 }
 const AI_LEVEL_RANK_SAMPLE = ['青銅 II', '白銀 III', '白銀 I', '黃金 III', '黃金 I', '鉑金 IV', '鑽石 V', '鑽石 III', '星耀 V', '星耀 II', '戰場傳說', '璀璨傳說'];   // 待機畫面：AI 等級換算成牌位顯示
-function assignAiRank(h) {   // 排位賽：雙方 AI 的牌位和我最多差 2 個小段位（例如黃金 II ～ 黃金 IV 之間）；一般場／測試：就是選的等級
+function assignAiRank(h) {   // 牌位賽：雙方 AI 的牌位和我最多差 2 個小段位（例如黃金 II ～ 黃金 IV 之間）；一般場／測試：就是選的等級
     if (rankedMode) {
         const base = Math.max(0, Math.floor(rankPointsNow() / 500) + Math.floor(Math.random() * 5) - 2);   // 每個小段位 5 顆星 = 500 分
         h.aiRankPts = base * 500 + Math.floor(Math.random() * 500);   // 小段位內的星數也隨機
@@ -6049,7 +6053,7 @@ function aiProfOf(h) {
 function rankLabelOf(h) {   // 待機畫面的牌位：自己用真實牌位，AI 用等級對應的牌位
     if (h === player && !testMode) { const r = rankInfo(rankPointsNow()); return r.legend ? `${r.name} ★${r.stars}` : r.name; }
     aiProfOf(h);
-    if (h.aiRankPts !== undefined) { const r = rankInfo(h.aiRankPts); return r.legend ? `${r.name} ★${r.stars}` : r.name; }   // 排位賽：AI 的實際牌位
+    if (h.aiRankPts !== undefined) { const r = rankInfo(h.aiRankPts); return r.legend ? `${r.name} ★${r.stars}` : r.name; }   // 牌位賽：AI 的實際牌位
     return AI_LEVEL_RANK_SAMPLE[(h.aiLevel || 3) - 1];
 }
 function suggestedAiLevel() { return rankToAiLevel(rankInfo(Math.max(0, rankPointsNow() - 500))); }   // 一般場預設：你的段位再往下一小級
@@ -7418,9 +7422,12 @@ function yhGrantEnh(h, cfg) { h.yhEnh = cfg; if (h === getHumanPlayer()) updateS
 function yhFireEnh(h, t, pAtk) {   // 由普攻觸發（見 castBasicAttack 區塊）
     let cfg = h.yhEnh; h.yhEnh = null;
     let dmg = 600 + cfg.bonus(pAtk, t);   // 600（每等 +120）+ 120% 物理攻擊（各段自行疊加額外項）
+    const left = () => Math.max(0, t.hp) + (t.shield || 0), before = left();
     yhDmg(h, t, dmg, cfg.type || 'physical');
     yhBlinkBehind(h, t);
     if (cfg.onHit) cfg.onHit(h, t);
+    const healed = Math.min(h.maxHp - h.hp, before - left());   // 回復 100% 實際造成的傷害
+    if (h.alive && healed > 0) { h.hp += healed; damageTexts.push({ x: h.x, y: h.y - 45, value: `+${Math.floor(healed)}`, color: '#4ade80', life: 0.8 }); }
 }
 // ---- 被動：血量門檻、狩獵時間 ----
 function yhPassiveTick(h) {
@@ -7429,9 +7436,10 @@ function yhPassiveTick(h) {
     // 低於 30%：立即解除控制、霸體 3 秒、+30% 跑速（冷卻 20 秒，被控制時也會觸發）
     if (h.alive && hp < 0.3 && gameTimeSeconds >= (h.yhSaveAt || 0)) {
         h.yhSaveAt = gameTimeSeconds + 20;
-        h.clearAllControls(); h.setCC('霸體', 3); h.yhCritHpSpd = 3;
+        h.clearAllControls(); h.setCC('霸體', 3); h.yhCritHpSpd = 3; h.yhRegen = 5;   // 5 秒回復 30% 最大生命
         damageTexts.push({ x: h.x, y: h.y - 60, value: '解控・霸體！', color: '#c4b5fd', life: 1.0 });
     }
+    if (h.alive && h.yhRegen > 0) { h.yhRegen -= 1 / 60; h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.3 / 300); } else h.yhRegen = 0;
     if ((h.yhCritHpSpd || 0) > 0) { h.yhCritHpSpd -= 1 / 60; if (h.yhCritHpSpd < 0) h.yhCritHpSpd = 0; }
     // 附近 480 內最低血量 <20% 的敵人：狩獵時間
     let best = null, bd = 1e9;
@@ -10683,7 +10691,7 @@ function enqueueBanner(html) {
     bannerQueue.push(html);
     if (!bannerBusy) nextBanner();
 }
-function showKillFeed(killer, victim, assisters, attackerEntity, headlines = []) {
+function showKillFeed(killer, victim, assisters, attackerEntity, headlines = [], shutdown = false) {
     let kn = killer ? killer.heroData.name : (attackerEntity instanceof Building ? '防禦塔' : (attackerEntity instanceof Minion ? '小兵' : '未知'));
     let team = killer ? killer.team : (attackerEntity ? attackerEntity.team : 'blue');
     let col = team === 'blue' ? '#38bdf8' : '#f87171';
@@ -10691,7 +10699,7 @@ function showKillFeed(killer, victim, assisters, attackerEntity, headlines = [])
     let head = headlines.map(t => `<div style="font-weight:900; font-size:1.15rem; color:#ffd700; text-shadow:0 0 6px #000;">${t}</div>`).join('');
     enqueueBanner(head +
         `<div style="display:flex; align-items:center; justify-content:center; gap:14px; font-weight:900; font-size:1.05rem;">` +
-        `<span style="color:${col};">${kn}</span><span style="color:#fff;">⚔</span><span style="color:${vcol};">${victim.heroData.name}</span></div>` +
+        `<span style="color:${col};">${kn}</span><span style="color:${shutdown ? '#ffd700' : '#fff'};">${shutdown ? '終結' : '⚔'}</span><span style="color:${vcol};">${victim.heroData.name}</span></div>` +
         (assisters.length ? `<div style="font-size:0.82rem; color:#fde047; margin-top:2px;">助攻：${assisters.map(h => h.heroData.name).join('、')}</div>` : ''));
 }
 function showTowerBanner(text, color) {
@@ -11196,6 +11204,7 @@ function gameLoopCore() {
     if (gameTimeSeconds > 20) passiveExpTimer++;   // 開場 20 秒後才開始每秒加經驗／經濟
     if (passiveExpTimer >= 60) {
         passiveExpTimer = 0;
+        goldAt = null;   // 每秒收入不顯示
         if (player && player.alive && !testMode) player.gainExpAndGold(1, 2);   // 測試模式：player 已在 aiHeroes 裡，避免重複給
         if (player && !player.alive && player.heroKey === 'su') player.gainExpAndGold(0, 3);
         aiHeroes.forEach(h => { if (!h.alive && !h.isReviving && h.heroKey === 'su') h.gainExpAndGold(0, 3); });   // 蘇：死亡時每秒 3 金
@@ -12201,7 +12210,7 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.3.0）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.3.5）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center">${session ? '<button id="acc-change" style="padding:8px 16px">修改密碼</button> ' : ''}<button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
@@ -12281,7 +12290,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 1.3.0），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 1.3.5），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12331,7 +12340,7 @@ var testZoom = 1, pinchDist = 0;
 <script>
 // ===== 更新公告（只保留最新一版；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
 const CHANGELOG = [   // 只放最新版本
-    ['版本 1.3.0　2026/12/25', ['影刃被動：血量低於 30% 立即解除控制，獲得霸體 3 秒與 30% 跑速（冷卻 20 秒）', '修正影刃二技能飛過去後按鈕沒有顯示冷卻']]
+    ['版本 1.3.5　2026/12/25', ['「排位」改名為「牌位」']]
 ];
 addBtn(document.getElementById('menu-screen'), '📢 更新公告', () => openBox('<h3>更新公告</h3>' +
     CHANGELOG.map(([time, list]) => `<h4>${time}</h4><ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join('')),
@@ -12521,7 +12530,7 @@ Hero.prototype.takeDamage = function (dmg, ...rest) {
 </script>
 <script>
 // ===== 亥犽、愛里 技能動畫 =====
-var zaFx = [], yhCam = null;
+var zaFx = [], yhCam = null, goldAt = null;
 const zaAdd = (type, h, dur, o) => zaFx.push(Object.assign({ type, h, x: h.x, y: h.y, t: 0, dur }, o));
 function zaDraw() {
     zaFx = zaFx.filter(f => (f.t += 1 / 60) < f.dur);
@@ -12645,6 +12654,13 @@ function zaDraw() {
             ring(f.r * 0.65, now * 8, 4.5, `rgba(255,255,255,0.8)`, 2);
         } else if (f.type === 'smoke') {   // 影分身煙霧
             for (let i = 0; i < 9; i++) { const g = i * 0.7, d = 12 + 45 * k; ctx.fillStyle = `rgba(49,46,129,${a * 0.6})`; ctx.beginPath(); ctx.arc(Math.cos(g) * d, Math.sin(g) * d, 18 * a + 6, 0, Math.PI * 2); ctx.fill(); }
+        } else if (f.type === 'coin') {   // 金幣浮字；不在畫面內就貼在該方向的邊緣
+            const inv = ctx.getTransform(); ctx.restore(); ctx.save();
+            const m = ctx.getTransform().inverse(), W = ctx.canvas.width, H = ctx.canvas.height;
+            const p0 = new DOMPoint(W * 0.08, H * 0.3).matrixTransform(m), p1 = new DOMPoint(W * 0.85, H * 0.88).matrixTransform(m);
+            const x = Math.max(p0.x, Math.min(p1.x, f.x)), y = Math.max(p0.y, Math.min(p1.y, f.y)) - 30 * k - 45;
+            ctx.font = 'italic 900 19px sans-serif'; ctx.textAlign = 'center'; ctx.globalAlpha = Math.min(1, a * 3); ctx.lineWidth = 5; ctx.strokeStyle = '#5b2c00';
+            ctx.strokeText('🪙+' + f.v, x, y); ctx.fillStyle = '#ffae00'; ctx.fillText('🪙+' + f.v, x, y);
         } else if (f.type === 'petal') {   // 花瓣爆散
             petals(0, 0, f.r * Math.min(1, k * 2), k * 3, a, 10); ring(f.r * Math.min(1, k * 2), 0, Math.PI * 2, `rgba(251,207,232,${a})`, 5 * a + 1);
         } else if (f.type === 'arc') {   // 弧形斬
@@ -12736,6 +12752,30 @@ var chalAim = null;
     window.addEventListener('pointermove', e => { if (chalAim && chalAim.id === e.pointerId) { chalAim.x = e.clientX; chalAim.y = e.clientY; } }, true);
     const end = e => { if (chalAim && chalAim.id === e.pointerId) chalAim = null; };
     window.addEventListener('pointerup', end, true); window.addEventListener('pointercancel', end, true);
+})();
+</script>
+<script>
+// ===== 牌位 AI 選角：不要老是同幾隻，每場強勢角約 2～4 隻 =====
+(() => {
+    const base = bpAiChoose;
+    bpAiChoose = function (seat, pool) {
+        const strong = bpTopByPower(Object.keys(HERO_DB), 8);   // 強勢角：強度前 8
+        const target = bpState.strongTarget || (bpState.strongTarget = 2 + Math.floor(Math.random() * 3));
+        const picked = bpState.seats.filter(x => x.pick).map(x => x.pick);
+        const have = picked.filter(k => strong.includes(k)).length, left = Math.max(1, bpState.seats.length - picked.length);
+        const wantStrong = have < target && (2 - have >= left || Math.random() < (target - have) / left);
+        let cand = pool.filter(k => strong.includes(k) === wantStrong);
+        if (!cand.length) cand = pool.slice();
+        const recent = currentUserData.aiRecent || (currentUserData.aiRecent = []);   // 最近 AI 用過的角色
+        const used = k => recent.filter(x => x === k).length;
+        const fresh = cand.filter(k => Math.random() < 1 / (1 + 2 * used(k)));   // 越常出現越不容易再被考慮
+        if (fresh.length) cand = fresh;
+        cand.sort(() => Math.random() - 0.5);
+        const key = Math.random() < 0.2 ? cand[0]   // 絕活哥：不看版本，拿自己的角
+            : base.call(this, seat, cand.slice(0, 8));
+        recent.push(key); if (recent.length > 24) recent.shift();
+        return key;
+    };
 })();
 </script>
 </body>
