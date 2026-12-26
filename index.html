@@ -4692,7 +4692,7 @@ class Hero extends Entity {
         }
         assisters.forEach(h => h.gainExpAndGold(20, 100 + Math.round(200 / 7 * streak)));
         assisters.forEach(h => { if (h.heroKey === 'kegelus') kgAddAquarium(h, 4); });   // 助攻：水族館 +4
-        assisters.forEach(h => { if (h.heroKey === 'yingren') yhRefreshSkills(h); });   // 影刃：助攻刷新一二技
+        assisters.forEach(h => { if (h.heroKey === 'yingren') { yhRefreshSkills(h); if (h.yhUlt) h.yhUlt.killed = true; } });   // 影刃：助攻刷新一二技
         if (killer) {
             let foes = entities.filter(e => e instanceof Hero && e.team === this.team);
             if (foes.length > 1 && foes.every(e => !e.alive)) headlines.push('ACE');
@@ -7501,7 +7501,7 @@ function yhCastS2(h, dx, dy, pAtk) {
 // ---- 三技能：無月・終影 ----
 function yhEndUlt(h, killed) {
     let u = h.yhUlt; if (!u) return;
-    h.yhUlt = null; h.isUntargetable = false;
+    h.yhUlt = null; h.isUntargetable = false; h.clearCC('不可選中');
     let cd = yhFullCd(h, 3);
     if (killed || u.killed) cd *= 0.3;   // 期間擊殺：返還 70% 冷卻
     yhCds(h)[3] = cd;
@@ -7528,11 +7528,11 @@ function yhCastS3(h, dx, dy, pAtk, dist) {
     }
     if (u.stage === 1) {   // 第二段：不可選中 5 秒，強普解鎖第三段
         u.stage = 2; u.t = 5;
-        h.isUntargetable = true; h.setStatus('不可選中', 5);
+        h.isUntargetable = true; h.setCC('不可選中', 5.0);
         let lv = u.lv;
         yhGrantEnh(h, { source: 's3b', bonus: (pAtkV, t) => (lv - 1) * 120 + pAtkV * 1.2 + Math.max(0, t.maxHp - t.hp) * 0.06, type: 'physical', onHit: (hh) => {
             let uu = hh.yhUlt; if (!uu || uu.stage !== 2) return;
-            uu.stage = 3; uu.t = 5; hh.isUntargetable = false; hh.setStatus('終影・待命中', 5);
+            uu.stage = 3; uu.t = 5; hh.isUntargetable = false; hh.clearCC('不可選中'); hh.setStatus('終影・待命中', 5);
             damageTexts.push({ x: hh.x, y: hh.y - 60, value: '第三段解鎖', color: '#cbd5e1', life: 1.0 });
         } });
         return;
@@ -7553,7 +7553,7 @@ function yhCastS3(h, dx, dy, pAtk, dist) {
                 uu.stage3.uses--;
                 if (uu.stage3.uses > 0) grantS3c(); else yhEndUlt(hh);   // 兩發用完：結束大招（此時冷卻會依是否擊殺而定）
             } });
-            grantS3c();
+            grantS3c(); u.stage3.grant = grantS3c;
         }, 800);
     }
 }
@@ -7574,9 +7574,10 @@ function yhWorldTick() {
         if (e.yhUltMark) { e.yhUltMark.t -= dt; if (e.yhUltMark.t <= 0) e.yhUltMark = null; }
         let u = e.yhUlt;
         if (u) {
-            if (u.stage === 1 || u.stage === 2) { u.t -= dt; if (u.t <= 0) yhEndUlt(e); }
+            if (u.stage === 1) { u.t -= dt; if (u.t <= 0) yhEndUlt(e); }
+            else if (u.stage === 2) { u.t -= dt; if (u.t <= 0) { u.stage = 3; u.t = 5; e.isUntargetable = false; e.clearCC('不可選中'); e.yhEnh = null; e.setStatus('終影・待命中', 5); } }   // 5 秒結束也解鎖第三段
             else if (u.stage === 3 && !u.charging && !u.stage3) { u.t -= dt; if (u.t <= 0) yhEndUlt(e); }
-            else if (u.stage3) { u.stage3.t -= dt; if (u.stage3.t <= 0 || u.stage3.uses <= 0) yhEndUlt(e); }
+            else if (u.stage3) { if (!e.yhEnh && !e.yh1 && u.stage3.grant && u.stage3.uses > 0) u.stage3.grant(); u.stage3.t -= dt; if (u.stage3.t <= 0 || u.stage3.uses <= 0) yhEndUlt(e); }
         }
     });
 }
@@ -12196,7 +12197,7 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.2.8）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.2.9）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center">${session ? '<button id="acc-change" style="padding:8px 16px">修改密碼</button> ' : ''}<button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
@@ -12276,7 +12277,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 1.2.8），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 1.2.9），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12326,7 +12327,7 @@ var testZoom = 1, pinchDist = 0;
 <script>
 // ===== 更新公告（只保留最新一版；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
 const CHANGELOG = [   // 只放最新版本
-    ['版本 1.2.8　2026/12/25', ['影刃新增技能特效']]
+    ['版本 1.2.9　2026/12/25', ['影刃大招期間擊殺或助攻都減少冷卻', '影刃大招剩餘強普數以飛刃顯示', '影刃大招不可選中改為頭上黃色狀態條', '修正影刃第二段時間到後沒有解鎖第三段']]
 ];
 addBtn(document.getElementById('menu-screen'), '📢 更新公告', () => openBox('<h3>更新公告</h3>' +
     CHANGELOG.map(([time, list]) => `<h4>${time}</h4><ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join('')),
@@ -12526,8 +12527,6 @@ function zaDraw() {
     const dg = activeSkillDrag, aiming = dg && player && player.heroKey === 'yingren' && dg.skillId === 3 && dg.type === 'position';
     if (aiming) { if (!yhCam) yhCam = {}; yhCam.x = player.x + dg.dirX * (dg.currentDist || 0); yhCam.y = player.y + dg.dirY * (dg.currentDist || 0); camOverride = yhCam; }
     else if (yhCam) { if (camOverride === yhCam) camOverride = null; yhCam = null; }
-    entities.forEach(h => { if (h.heroKey !== 'yingren' || !h.alive || !h.isUntargetable) return;
-        ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.strokeText('不可選中', h.x, h.y - h.radius - 46); ctx.fillStyle = '#e9d5ff'; ctx.fillText('不可選中', h.x, h.y - h.radius - 46); });
     const trail = (b, c, w) => { ctx.strokeStyle = `rgba(${c},0.55)`; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - (b.dx || 0) * 45, b.y - (b.dy || 0) * 45); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(b.x, b.y, w / 2, 0, Math.PI * 2); ctx.fill(); };
     suBullets.forEach(b => trail(b, '250,204,21', 8));
     sjBolts.forEach(b => trail(b, '167,139,250', 9));
@@ -12599,6 +12598,11 @@ function zaDraw() {
             const g = now * 3 + i * Math.PI * 2 / 3, x = Math.cos(g) * 40, y = Math.sin(g) * 40;
             ctx.fillStyle = 'rgba(251,191,36,0.9)'; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.moveTo(x - 6, y); ctx.lineTo(x, y - 17); ctx.lineTo(x + 6, y); ctx.fill(); }
         if (h.heroKey === 'su' && h.suCharging && activeSkillDrag && h.isPlayer) gun(0, 0, Math.atan2(activeSkillDrag.dirY, activeSkillDrag.dirX), 1);
+        if (h.heroKey === 'yingren' && h.yhUlt) {   // 大招剩幾發強普，就有幾把飛刃繞身
+            const u = h.yhUlt, n = u.stage3 ? u.stage3.uses : (u.stage === 2 && h.yhEnh ? 1 : 0);
+            for (let i = 0; i < n; i++) { const g = now * 3.5 + i * Math.PI * 2 / n; ctx.save(); ctx.translate(Math.cos(g) * 46, Math.sin(g) * 46); ctx.rotate(g + Math.PI / 2);
+                ctx.fillStyle = '#e9d5ff'; ctx.strokeStyle = '#7c3aed'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-6, -7); ctx.lineTo(-2, 0); ctx.lineTo(-6, 7); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+        }
         if (h.heroKey === 'yingren' && h.yhEnh) for (let i = 0; i < 2; i++) ring(34, now * 11 + i * Math.PI, 1.6, 'rgba(216,180,254,0.95)', 6);
         if (h.heroKey === 'yingren' && h.isUntargetable) for (let i = 0; i < 7; i++) { const g = now * 2.5 + i * 0.9; ctx.fillStyle = 'rgba(30,27,75,0.45)'; ctx.beginPath(); ctx.arc(Math.cos(g) * 30, Math.sin(g * 1.3) * 30, 14, 0, Math.PI * 2); ctx.fill(); }
         if (h.heroKey === 'aili') for (let i = 0; i < (h.alDragon || 0); i++) { const g = now * 4 + i * Math.PI;
