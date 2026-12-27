@@ -5396,8 +5396,10 @@ function magaTick(h) {
         let o = h.magaOrb;
         o.x += o.dx * 12; o.y += o.dy * 12; o.dist += 12;
         let hit = null;
-        entities.forEach(e => {
-            if (!hit && e.alive && e.team !== h.team && !(e instanceof Building) && !e.isUntargetable && Math.hypot(e.x - o.x, e.y - o.y) <= e.radius + 14) hit = e;
+        entities.forEach(e => {   // 同時碰到多個時：英雄優先，再取最近的
+            if (!e.alive || e.team === h.team || e instanceof Building || e.isUntargetable || Math.hypot(e.x - o.x, e.y - o.y) > e.radius + 14) return;
+            const rank = x => (x instanceof Hero ? 0 : 10000) + Math.hypot(x.x - o.x, x.y - o.y);
+            if (!hit || rank(e) < rank(hit)) hit = e;
         });
         if (hit) {
             h.magaOrb = null;
@@ -5409,7 +5411,7 @@ function magaTick(h) {
     if (h.magaChain) {
         let c = h.magaChain;
         c.timer -= dt;
-        if (!c.target.alive || c.timer <= 0 || Math.hypot(c.target.x - h.x, c.target.y - h.y) > 240) { h.magaChain = null; h.magaChainDecay = 0; }
+        if (!c.target.alive || c.timer <= 0 || Math.hypot(c.target.x - h.x, c.target.y - h.y) > 240 + c.target.radius + 30) { h.magaChain = null; h.magaChainDecay = 0; }
         else {
             c.tick = (c.tick || 0) + dt;
             if (c.tick >= 0.5) {
@@ -12210,7 +12212,7 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.3.9）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.4.1）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center">${session ? '<button id="acc-change" style="padding:8px 16px">修改密碼</button> ' : ''}<button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
@@ -12290,7 +12292,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 1.3.9），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 1.4.1），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12340,7 +12342,7 @@ var testZoom = 1, pinchDist = 0;
 <script>
 // ===== 更新公告（只保留最新一版；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
 const CHANGELOG = [   // 只放最新版本
-    ['版本 1.3.9　2026/12/25', ['15 隻英雄的技能特效改為專屬動畫']]
+    ['版本 1.4.1　2026/12/25', ['修正瑪迦二技能遠距離命中後鏈子馬上斷掉']]
 ];
 addBtn(document.getElementById('menu-screen'), '📢 更新公告', () => openBox('<h3>更新公告</h3>' +
     CHANGELOG.map(([time, list]) => `<h4>${time}</h4><ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join('')),
@@ -12606,6 +12608,14 @@ function zaDraw() {
     xlPages.forEach(q => { ctx.save(); ctx.translate(q.x, q.y); trail({ x: 0, y: 0, dx: q.dx, dy: q.dy }, '196,181,253', 7); ctx.rotate(Math.sin(now * 16) * 0.4);
         ctx.fillStyle = '#fef9c3'; ctx.strokeStyle = '#7c3aed'; ctx.lineWidth = 2; ctx.fillRect(-13, -16, 26, 32); ctx.strokeRect(-13, -16, 26, 32);
         ctx.beginPath(); [-8, -2, 4, 10].forEach(y => { ctx.moveTo(-8, y); ctx.lineTo(8, y); }); ctx.stroke(); ctx.restore(); });
+    projectiles.forEach(q => { if (!q.isKrixiButterfly || !window.artFly) return;   // 克里希的蝴蝶：跟著實際路徑
+        const g = Math.atan2(q.y - (q.py ?? q.startY), q.x - (q.px ?? q.startX)); q.px = q.x - Math.cos(g) * 14; q.py = q.y - Math.sin(g) * 14;
+        for (let i = 1; i < 6; i++) { ctx.fillStyle = `rgba(187,247,208,${0.7 - i * 0.12})`; ctx.beginPath(); ctx.arc(q.x - Math.cos(g) * i * 14, q.y - Math.sin(g) * i * 14 + Math.sin(now * 20 + i) * 5, 7 - i, 0, Math.PI * 2); ctx.fill(); }
+        window.artFly(q.x, q.y, g, '74,222,128', 1, now, q.radius + 8); });
+    Object.values(_stageByTeam).forEach(st => {   // 蘭鐸的蝴蝶：兩隊分開存，畫在實際位置
+        const gb = st.lindis && st.lindis.globalButterfly; if (!gb || !gb.active || !gb.pos || !window.artFly) return;
+        window.artFly(gb.pos.x, gb.pos.y, Math.sin(now * 2) * 0.4 - 1.57, '96,165,250', 1, now * 0.6, 26);
+        ctx.strokeStyle = 'rgba(147,197,253,0.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(gb.pos.x, gb.pos.y, 27 + Math.sin(now * 5) * 3, 0, Math.PI * 2); ctx.stroke(); });
     entities.forEach(h => {   // 持續型：亥犽大招旋風、愛里的「龍」
         if (!h.alive || (camOverride && !isVisibleToTeam(h, player.team))) return;
         ctx.save(); ctx.translate(h.x, h.y);
@@ -12825,7 +12835,7 @@ var chalAim = null;
     quillen: [[0.4, 's', (k, a) => [-1, 1].forEach((d, i) => { if (k > i * 0.25) { L(15, d * 16, 15 + 75 * go(k - i * 0.25), -d * 6, rgb('244,63,94', a), 9); L(20, d * 14, 20 + 65 * go(k - i * 0.25), -d * 5, W(a), 2); } })],
         [0.6, 's', (k, a) => { at(100, 0, k * 4, () => { ctx.lineWidth = 3; C(0, 0, 26 - 8 * k, rgb('244,63,94', a)); each(4, (i, g) => L(Math.cos(g) * 14, Math.sin(g) * 14, Math.cos(g) * 34, Math.sin(g) * 34, rgb('244,63,94', a), 3)); }); each(3, i => L(-60 - i * 14, (i - 1) * 14, -10, (i - 1) * 14, rgb('244,63,94', a * 0.6), 3)); }],
         [1, 's', (k, a) => { each(14, (i, g) => at(0, 0, g + k * 5, () => P([[60 * (1 - k) + 12, -5], [60 * (1 - k) + 34, 0], [60 * (1 - k) + 12, 5]], rgb('24,24,27', a)))); A(30 + 30 * k, -k * 8, 4, rgb('244,63,94', a), 3); }]],
-    krixi: [[0.9, 's', (k, a, t) => { const d = 230 * Math.sin(k * Math.PI), y = 45 * Math.sin(k * T); fly(d, y, 0, '74,222,128', 1, t, 26); each(6, i => C(d - i * 16, y - i * 3, 5 - i * 0.6, rgb('187,247,208', a), true)); }],
+    krixi: [[0.3, 's', (k, a) => { A(20 + 30 * k, -1, 2, rgb('74,222,128', a), 6 * a + 1); }],
         [0.8, 'a', (k, a, t) => { ctx.lineWidth = 3; C(0, 0, 70, rgb('74,222,128', 0.9 - k * 0.4)); each(8, (i, g) => at(0, 0, g + t * 2, () => { ctx.fillStyle = rgb('34,197,94', a); ctx.beginPath(); ctx.ellipse(70 * go(k), 0, 16, 7, 0.6, 0, T); ctx.fill(); })); if (k > 0.6) C(0, 0, 70 * (k - 0.6) * 2.5, rgb('220,252,231', a), true); }],
         [1.6, 's', (k, a, t) => each(12, (i, g) => { const r = 40 + 190 * Math.abs(Math.sin(t * 2 + i)), q = g + t * 2.5; fly(Math.cos(q) * r, Math.sin(q) * r, q + 1.57, i % 2 ? '74,222,128' : '190,242,100', Math.min(1, a * 3), t + i, 16); })]],
     alice: [[0.7, 'a', (k, a) => { if (k < 0.55) { const h = -130 * (1 - k / 0.55); C(0, h, 20, rgb('125,211,252', 1), true); C(-6, h - 6, 6, W(1), true); ctx.lineWidth = 2; C(0, 0, 80 * k / 0.55, rgb('125,211,252', 0.7)); } else each(6, (i, g) => at(0, 0, g, () => { const r = 90 * go(k - 0.55); L(0, 0, r, 0, rgb('224,242,254', a * 2), 5); [-1, 1].forEach(d => L(r * 0.6, 0, r * 0.85, d * 18, rgb('224,242,254', a * 2), 3)); })); }],
@@ -12840,9 +12850,9 @@ var chalAim = null;
     butterfly: [[0.6, 's', (k, a) => [0, Math.PI].forEach(o => at(0, 0, o + k * 11, () => { sword(85, '220,38,38', 1); A(80, -1.8, 1.8, rgb('248,113,113', a), 10); }))],
         [0.55, 's', (k, a) => at(30 + 170 * k, 0, 0, () => { P([[0, -70], [44, -25], [52, 0], [44, 25], [0, 70], [22, 0]], rgb('220,38,38', Math.min(1, a * 2))); A(52, -0.9, 1.8, W(a), 4); })],
         [0.7, 's', (k, a) => { each(3, j => { ctx.beginPath(); ctx.moveTo(-90, (j - 1) * 10); for (let i = 1; i <= 7; i++) ctx.lineTo(-90 + i * 13, (j - 1) * 10 + Math.sin(i * 7 + j + k * 30) * 14); ctx.strokeStyle = rgb('239,68,68', a); ctx.lineWidth = 4; ctx.stroke(); }); at(0, 0, -2.2 + 3 * go(k), () => sword(110, '185,28,28', a)); }]],
-    lindis: [[0.8, 's', (k, a, t) => { fly(-140 * go(k), 0, 0, '96,165,250', 1, t, 20); ctx.setLineDash([8, 8]); L(-130 * go(k), 0, -15, 0, rgb('147,197,253', a), 3); ctx.setLineDash([]); }],
-        [0.6, 's', (k, a) => each(16, (i, g) => at(0, 0, g, () => { const r = 25 + 125 * go(k); L(r - 30, 0, r, 0, rgb('147,197,253', a), 4); P([[r, -7], [r + 14, 0], [r, 7]], rgb('96,165,250', a)); }))],
-        [0.8, 's', (k, a, t) => { each(9, i => { const x = 180 * Math.min(1, k * 2.4 - (i % 3) * 0.12), y = (i - 4) * 13; if (x > 0) { L(x - 55, y, x, y, rgb('147,197,253', a), 4); P([[x, y - 7], [x + 16, y], [x, y + 7]], W(a)); } }); if (k > 0.4) fly(180, 0, 0, '96,165,250', a * 1.5, t, 30); }]],
+    lindis: [[0.5, 'o', (k, a) => each(8, (i, g) => C(Math.cos(g) * (10 + 40 * k), Math.sin(g) * (10 + 40 * k), 6 * a + 1, rgb('147,197,253', a), true))],
+        [0.6, 's', (k, a) => each(16, (i, g) => at(0, 0, g, () => { const r = 25 + 215 * go(k); L(r - 30, 0, r, 0, rgb('147,197,253', a), 4); P([[r, -7], [r + 14, 0], [r, 7]], rgb('96,165,250', a)); }))],
+        [0.8, 's', (k, a, t) => { each(9, i => { const x = 150 * Math.min(1, k * 2.4 - (i % 3) * 0.12), y = (i - 4) * 13; if (x > 0) { L(x - 55, y, x, y, rgb('147,197,253', a), 4); P([[x, y - 7], [x + 16, y], [x, y + 7]], W(a)); } }); }]],
     slimz: [[0.8, 's', (k, a) => { const x = 30 + 430 * k; P([[x - 46, -14], [x + 24, 0], [x - 46, 14]], rgb('249,115,22', 1)); [-0.5, 0, 0.5].forEach(g => L(x - 46, 0, x - 66, g * 24, rgb('34,197,94', 1), 6)); each(3, i => L(x - 140 - i * 20, (i - 1) * 9, x - 76, (i - 1) * 9, rgb('250,204,21', a), 3)); }],
         [0.7, 's', (k, a) => { each(3, i => { const x = -40 - i * 45; if (k > i * 0.1) each(5, (j, g) => C(x + Math.cos(g) * 16 * (k + 0.3), 14 + Math.sin(g) * 7, 9 * a, W(a * 0.8), true)); }); [-1, 1].forEach(d => at(d * 9, -34, -1.57 + d * 0.22, () => { ctx.fillStyle = W(a); ctx.beginPath(); ctx.ellipse(16, 0, 20, 7, 0, 0, T); ctx.fill(); ctx.fillStyle = rgb('244,114,182', a); ctx.beginPath(); ctx.ellipse(17, 0, 13, 3, 0, 0, T); ctx.fill(); })); }],
         [1.4, 's', (k, a, t) => { const al = Math.min(1, a * 3); P([[-22, -34], [-26, -62], [-11, -48], [0, -68], [11, -48], [26, -62], [22, -34]], rgb('250,204,21', al)); each(8, (i, g) => { const q = (t * 1.5 + i / 8) % 1; L(Math.cos(g) * 45, Math.sin(g) * 45 - q * 30, Math.cos(g) * 45, Math.sin(g) * 45 - q * 30 - 16, rgb('253,224,71', al * (1 - q)), 4); }); }]],
@@ -12868,11 +12878,12 @@ var chalAim = null;
         [0.8, 's', (k, a) => { const x = 240 * go(k); for (let i = 0; i < 14; i++) { ctx.lineWidth = 3; at(x * i / 14 + 12, Math.sin(i + k * 20) * 5, i % 2 ? 0.8 : -0.8, () => C(0, 0, 7, rgb('216,180,254', Math.min(1, a * 3)))); } C(x, 0, 14, rgb('190,24,93', Math.min(1, a * 3)), true); }],
         [1.3, 's', (k, a, t) => { C(0, -90, 34 * go(k), rgb('159,18,57', a * 0.85), true); each(14, (i, g) => { const r = 30 + 150 * go(k * 0.8); bat(Math.cos(g + k * 2) * r, Math.sin(g + k * 2) * r, '107,33,168', Math.min(1, a * 2), t + i, 18); }); ctx.lineWidth = 6; C(0, 0, 150, rgb('190,24,93', a)); }]]
     };
+    window.artFly = fly;
     const cast = castSkillAs;   // 玩家和 AI 都走這裡
     castSkillAs = function (h, skillCooldowns, skillLevels, id, dx, dy, dist) {
         const row = h && ART[h.heroKey];
         if (!row) return cast.apply(this, arguments);
-        const snap = () => [skillCooldowns[id], h.isDashing, h.x | 0, h.y | 0, JSON.stringify(heroSkillStage[h.heroKey] || 0), damageTexts.length, skillEffects.length, projectiles.length, h.statusText, h.statusTimer, h.ccName, h.isUntargetable].join();
+        const snap = () => [skillCooldowns[id], h.isDashing, h.x | 0, h.y | 0, Object.values(heroSkillStage[h.heroKey] || {}).map(v => v && typeof v === 'object' ? !!v.active : v).join('/'), damageTexts.length, skillEffects.length, projectiles.length, h.statusText, h.statusTimer, h.ccName, h.isUntargetable].join();
         const ready = ((h.heroKey === 'maga' && id === 1) || (h.heroKey === 'ligang' && id === 3 && h.isPlayer)) && !(skillCooldowns[id] > 0) && skillLevels[id] > 0;
         const before = snap(), out = cast.apply(this, arguments);
         if (snap() === before && !ready) return out;   // 沒放出來就不播
