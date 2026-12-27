@@ -5990,7 +5990,7 @@ const AI_HERO_BUILDS = {
     xinglu:     ['magic_boots', 'sage_domain', 'devil_smile', 'chaos_staff', 'lich_crown', 'sacred_tome'],
     tarra:      ['sonic_boots', 'fire_armor', 'thorn_armor', 'blessing_shield', 'longevity_talisman', 'aegis_shield'],
     bull:       ['sonic_boots', 'thorn_armor', 'fire_armor', 'aegis_shield', 'rock_shield', 'blessing_shield'],
-    xunwei:     ['war_boots', 'steel_lance', 'soul_blade', 'king_of_swords', 'nirvana_blade', 'blessing_shield'],
+    xunwei:     ['flashy_boots', 'blessing_shield', 'aegis_shield', 'druid_armor', 'fairy_pendant', 'longevity_talisman'],
     duanyue:    ['flashy_boots', 'blessing_shield', 'aegis_shield', 'druid_armor', 'fairy_pendant', 'longevity_talisman']
 };
 let matchAiLevel = 3, selectedAiLevel = 3;
@@ -12210,7 +12210,7 @@ async function openSettings() {
     const g = globalStats || { matches: 0, banMatches: 0, heroes: {} };
     const rows = Object.keys(HERO_DB).map(k => { const h = g.heroes[k] || { games: 0, wins: 0, bans: 0 };
         return [HERO_DB[k].name, pct(h.wins, h.games), `${pct(h.games, g.matches)}（${h.games}）`, pct(h.bans, g.banMatches)]; });
-    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.3.6）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
+    openBox(`<button id="acc-mine" style="float:left;padding:4px 12px">👤 我的勝率</button><h3 style="clear:both">設定（版本 1.3.9）</h3><p>${session ? '帳號：' + session.name : '目前是訪客（不紀錄）'} ${note}</p><h4>全服勝率（共 ${g.matches} 場）</h4>${table(['角色', '勝率', '選用率（場）', 'Ban 率'], rows)}
         <p style="text-align:center">${session ? '<button id="acc-change" style="padding:8px 16px">修改密碼</button> ' : ''}<button id="acc-auth" style="padding:8px 30px">${session ? '登出' : '登入'}</button></p>`);
     document.getElementById('acc-mine').onclick = () => {
         openStats('myStats', '我的勝率');
@@ -12290,7 +12290,7 @@ function showError(e) {
         box.onclick = () => box.remove();
         document.body.appendChild(box);
     }
-    box.textContent = '出錯了（版本 1.3.6），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
+    box.textContent = '出錯了（版本 1.3.9），請截圖（點一下關閉）\n' + String((e && (e.stack || e.message)) || e).slice(0, 500);
 }
 window.addEventListener('error', ev => showError(ev.error || ev.message));
 const rawLoop = gameLoop;
@@ -12340,7 +12340,7 @@ var testZoom = 1, pinchDist = 0;
 <script>
 // ===== 更新公告（只保留最新一版；版本每次 +0.0.1，1.0.9 的下一版是 1.1.0）=====
 const CHANGELOG = [   // 只放最新版本
-    ['版本 1.3.6　2026/12/25', ['循衛定位改為坦克']]
+    ['版本 1.3.9　2026/12/25', ['15 隻英雄的技能特效改為專屬動畫']]
 ];
 addBtn(document.getElementById('menu-screen'), '📢 更新公告', () => openBox('<h3>更新公告</h3>' +
     CHANGELOG.map(([time, list]) => `<h4>${time}</h4><ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join('')),
@@ -12595,6 +12595,17 @@ function zaDraw() {
     entities.forEach(t => { if (t.heroKey !== 'yingren' || !t.alive) return;   // 標記目標：轉動準星
         [t.yhMark2 && t.yhMark2.target, t.yhUltMark && t.yhUltMark.target].forEach(v => { if (!v || !v.alive) return; ctx.save(); ctx.translate(v.x, v.y);
             for (let i = 0; i < 4; i++) ring(v.radius + 12, now * 3 + i * Math.PI / 2, 0.7, 'rgba(167,139,250,0.95)', 4); ctx.restore(); }); });
+    // 獵星：星域、星獸光環
+    entities.forEach(h => { const z = h.heroKey === 'liexing' && h.lxZone; if (!z) return;
+        rune(z.x, z.y, z.r, 0.7); for (let i = 0; i < 8; i++) { const g = now * 0.8 + i * Math.PI / 4; star(z.x + Math.cos(g) * z.r * 0.8, z.y + Math.sin(g) * z.r * 0.8, 7, now * 2, 'rgba(147,197,253,0.9)'); } });
+    lxBeasts.forEach(q => { if (!q.alive) return; const R = q.radius + 7; ctx.save(); ctx.translate(q.x, q.y);
+        for (let i = 0; i < 3; i++) ring(R, now * 5 + i * 2.09, 1.1, 'rgba(129,140,248,0.95)', R > 30 ? 7 : 4);
+        star(0, -R - 6, R > 30 ? 12 : 7, now * 3, 'rgba(253,224,71,0.95)'); ctx.restore(); });
+    // 星律：魔法陣、飛行書頁
+    xlZones.forEach(z => { rune(z.x, z.y, z.r || 120, 0.85); for (let i = 0; i < 6; i++) { const g = -now + i * Math.PI / 3; star(z.x + Math.cos(g) * (z.r || 120) * 0.7, z.y + Math.sin(g) * (z.r || 120) * 0.7, 6, now, 'rgba(253,224,71,0.9)'); } });
+    xlPages.forEach(q => { ctx.save(); ctx.translate(q.x, q.y); trail({ x: 0, y: 0, dx: q.dx, dy: q.dy }, '196,181,253', 7); ctx.rotate(Math.sin(now * 16) * 0.4);
+        ctx.fillStyle = '#fef9c3'; ctx.strokeStyle = '#7c3aed'; ctx.lineWidth = 2; ctx.fillRect(-13, -16, 26, 32); ctx.strokeRect(-13, -16, 26, 32);
+        ctx.beginPath(); [-8, -2, 4, 10].forEach(y => { ctx.moveTo(-8, y); ctx.lineTo(8, y); }); ctx.stroke(); ctx.restore(); });
     entities.forEach(h => {   // 持續型：亥犽大招旋風、愛里的「龍」
         if (!h.alive || (camOverride && !isVisibleToTeam(h, player.team))) return;
         ctx.save(); ctx.translate(h.x, h.y);
@@ -12618,6 +12629,7 @@ function zaDraw() {
         }
         if (h.heroKey === 'yingren' && h.yhEnh) for (let i = 0; i < 2; i++) ring(34, now * 11 + i * Math.PI, 1.6, 'rgba(216,180,254,0.95)', 6);
         if (h.heroKey === 'yingren' && h.isUntargetable) for (let i = 0; i < 7; i++) { const g = now * 2.5 + i * 0.9; ctx.fillStyle = 'rgba(30,27,75,0.45)'; ctx.beginPath(); ctx.arc(Math.cos(g) * 30, Math.sin(g * 1.3) * 30, 14, 0, Math.PI * 2); ctx.fill(); }
+        if (h.heroKey === 'xinglu') for (let i = 0; i < (h.xlRes || 0); i++) { const g = now * 3 + i * 2.09; star(Math.cos(g) * 40, Math.sin(g) * 40, 8, now * 4, '#c4b5fd'); }   // 共鳴層數
         if (h.heroKey === 'aili') for (let i = 0; i < (h.alDragon || 0); i++) { const g = now * 4 + i * Math.PI;
             for (let j = 0; j < 6; j++) { ctx.fillStyle = `rgba(52,211,153,${1 - j * 0.16})`; ctx.beginPath(); ctx.arc(Math.cos(g - j * 0.22) * 38, Math.sin(g - j * 0.22) * 38, 7 - j, 0, Math.PI * 2); ctx.fill(); } }
         ctx.restore();
@@ -12661,6 +12673,12 @@ function zaDraw() {
             const x = Math.max(p0.x, Math.min(p1.x, f.x)), y = Math.max(p0.y, Math.min(p1.y, f.y)) - 30 * k - 45;
             ctx.font = 'italic 900 19px sans-serif'; ctx.textAlign = 'center'; ctx.globalAlpha = Math.min(1, a * 3); ctx.lineWidth = 5; ctx.strokeStyle = '#5b2c00';
             ctx.strokeText('🪙+' + f.v, x, y); ctx.fillStyle = '#ffae00'; ctx.fillText('🪙+' + f.v, x, y);
+        } else if (f.type === 'claw') {   // 星獸爪痕
+            const R = f.big ? 34 : 20; ctx.strokeStyle = `rgba(224,231,255,${a})`; ctx.lineWidth = f.big ? 7 : 4;
+            [-1, 0, 1].forEach(i => { ctx.beginPath(); ctx.moveTo(i * R * 0.5 - R * 0.5, -R); ctx.lineTo(i * R * 0.5 - R * 0.5 + R * Math.min(1, k * 3), -R + 2 * R * Math.min(1, k * 3)); ctx.stroke(); });
+        } else if (f.type === 'art') {
+            if (f.follow) ctx.translate(f.h.x - f.x, f.h.y - f.y);
+            ctx.rotate(f.ang); f.draw(k, a, f.t);
         } else if (f.type === 'petal') {   // 花瓣爆散
             petals(0, 0, f.r * Math.min(1, k * 2), k * 3, a, 10); ring(f.r * Math.min(1, k * 2), 0, Math.PI * 2, `rgba(251,207,232,${a})`, 5 * a + 1);
         } else if (f.type === 'arc') {   // 弧形斬
@@ -12739,6 +12757,17 @@ function zaDraw() {
     yhFlyTo = wrap(yhFlyTo, h => { zaAdd('dash', h, 0.45, { c: V }); zaAdd('smoke', h, 0.5); });
     const yhEnhFire = yhFireEnh;
     yhFireEnh = function (h, t) { at('slash', h, t.x, t.y, 0.45); at('stars', h, t.x, t.y, 0.45, { r: 55, c: V }); return yhEnhFire.apply(this, arguments); };
+    const burst = (h, x, y, R, c) => zaFx.push({ type: 'stars', h, x, y, t: 0, dur: 0.65, r: R, c });
+    lxCastS1 = wrap(lxCastS1, (h, x, y) => { zaAdd('throw', h, 0.3, { ang: Math.atan2(y - h.y, x - h.x), c: '129,140,248' }); burst(h, x, y, 70, '129,140,248'); });
+    lxCastS2 = wrap(lxCastS2, h => zaAdd('gather', h, 0.45, { r: 60, c: '147,197,253' }));
+    lxCastS3 = wrap(lxCastS3, (h, t) => { zaAdd('gather', h, 0.6, { r: 110, c: '253,224,71' }); if (t) burst(h, t.x, t.y, 130, '129,140,248'); });
+    const bite = lxBeastAttack;
+    lxBeastAttack = function (q, t) { zaFx.push({ type: 'claw', h: q, x: t.x, y: t.y, t: 0, dur: 0.25, big: q.radius > 24 }); return bite.apply(this, arguments); };
+    xlCastS1 = wrap(xlCastS1, (h, dx, dy) => { zaAdd('throw', h, 0.3, { ang: Math.atan2(dy, dx), c: '196,181,253' }); zaAdd('petal', h, 0.35, { r: 36 }); });
+    xlCastS2 = wrap(xlCastS2, h => zaAdd('gather', h, 0.4, { r: 70, c: '196,181,253' }));
+    xlCastS3 = wrap(xlCastS3, h => { zaAdd('gather', h, 0.6, { r: 100, c: '253,224,71' }); zaAdd('stars', h, 0.5, { r: 60, c: '196,181,253' }); });
+    xlPageExplode = wrap(xlPageExplode, (q, R) => burst(q, q.x, q.y, R || 90, '196,181,253'));
+    xlBoom = wrap(xlBoom, (h, x, y) => burst(h, x, y, 130, '253,224,71'));
     const enh = alEnhHit;
     alEnhHit = function (h, t) { zaAdd('slash', t, 0.4); return enh.apply(this, arguments); };
 })();
@@ -12775,6 +12804,81 @@ var chalAim = null;
             : base.call(this, seat, cand.slice(0, 8));
         recent.push(key); if (recent.length > 24) recent.shift();
         return key;
+    };
+})();
+</script>
+<script>
+// ===== 15 隻英雄的專屬技能動畫。ART[英雄][技能] = [秒數, 位置 s跟著自己 / a指定點, 畫法(k進度, a透明, t秒)]（原點=位置，+x=施放方向）=====
+(() => {
+    const T = Math.PI * 2, C = (x, y, r, c, fill) => { ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), 0, T); if (fill) { ctx.fillStyle = c; ctx.fill(); } else { ctx.strokeStyle = c; ctx.stroke(); } };
+    const L = (x, y, u, v, c, w) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(u, v); ctx.stroke(); };
+    const P = (p, c) => { ctx.fillStyle = c; ctx.beginPath(); p.forEach((q, i) => ctx[i ? 'lineTo' : 'moveTo'](q[0], q[1])); ctx.fill(); };
+    const A = (r, g, s, c, w) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(0, 0, r, g, g + s); ctx.stroke(); };
+    const at = (x, y, g, fn) => { ctx.save(); ctx.translate(x, y); ctx.rotate(g); fn(); ctx.restore(); };
+    const each = (n, fn) => { for (let i = 0; i < n; i++) fn(i, i * T / n); };
+    const rgb = (c, a) => `rgba(${c},${a})`, W = a => rgb('255,255,255', a), go = k => Math.min(1, k * 2.2);
+    const fly = (x, y, g, c, a, t, s) => at(x, y, g, () => { const f = Math.abs(Math.sin(t * 18)) * 0.7 + 0.3;   // 蝴蝶
+        [-1, 1].forEach(d => { ctx.fillStyle = rgb(c, a); ctx.beginPath(); ctx.ellipse(2, d * s * 0.6 * f, s * 0.7, s * 0.55 * f, d * 0.5, 0, T); ctx.ellipse(-s * 0.5, d * s * 0.4 * f, s * 0.4, s * 0.3 * f, -d * 0.5, 0, T); ctx.fill(); }); L(-s * 0.7, 0, s * 0.7, 0, W(a), 2); });
+    const bat = (x, y, c, a, t, s) => at(x, y, 0, () => { const f = Math.sin(t * 22) * s * 0.5; [-1, 1].forEach(d => P([[0, 0], [d * s, -f - s * 0.3], [d * s * 0.7, 0], [d * s * 0.45, -f * 0.3], [d * s * 0.2, s * 0.3]], rgb(c, a))); C(0, 0, s * 0.22, rgb(c, a), true); });
+    const sword = (len, c, a) => { P([[10, -7], [len - 16, -7], [len, 0], [len - 16, 7], [10, 7]], rgb(c, a)); L(14, 0, len - 12, 0, W(a), 2); L(8, -16, 8, 16, rgb('161,98,7', a), 6); L(-10, 0, 8, 0, rgb('120,53,15', a), 6); };
+    const ART = window.ART = {
+    quillen: [[0.4, 's', (k, a) => [-1, 1].forEach((d, i) => { if (k > i * 0.25) { L(15, d * 16, 15 + 75 * go(k - i * 0.25), -d * 6, rgb('244,63,94', a), 9); L(20, d * 14, 20 + 65 * go(k - i * 0.25), -d * 5, W(a), 2); } })],
+        [0.6, 's', (k, a) => { at(100, 0, k * 4, () => { ctx.lineWidth = 3; C(0, 0, 26 - 8 * k, rgb('244,63,94', a)); each(4, (i, g) => L(Math.cos(g) * 14, Math.sin(g) * 14, Math.cos(g) * 34, Math.sin(g) * 34, rgb('244,63,94', a), 3)); }); each(3, i => L(-60 - i * 14, (i - 1) * 14, -10, (i - 1) * 14, rgb('244,63,94', a * 0.6), 3)); }],
+        [1, 's', (k, a) => { each(14, (i, g) => at(0, 0, g + k * 5, () => P([[60 * (1 - k) + 12, -5], [60 * (1 - k) + 34, 0], [60 * (1 - k) + 12, 5]], rgb('24,24,27', a)))); A(30 + 30 * k, -k * 8, 4, rgb('244,63,94', a), 3); }]],
+    krixi: [[0.9, 's', (k, a, t) => { const d = 230 * Math.sin(k * Math.PI), y = 45 * Math.sin(k * T); fly(d, y, 0, '74,222,128', 1, t, 26); each(6, i => C(d - i * 16, y - i * 3, 5 - i * 0.6, rgb('187,247,208', a), true)); }],
+        [0.8, 'a', (k, a, t) => { ctx.lineWidth = 3; C(0, 0, 70, rgb('74,222,128', 0.9 - k * 0.4)); each(8, (i, g) => at(0, 0, g + t * 2, () => { ctx.fillStyle = rgb('34,197,94', a); ctx.beginPath(); ctx.ellipse(70 * go(k), 0, 16, 7, 0.6, 0, T); ctx.fill(); })); if (k > 0.6) C(0, 0, 70 * (k - 0.6) * 2.5, rgb('220,252,231', a), true); }],
+        [1.6, 's', (k, a, t) => each(12, (i, g) => { const r = 40 + 190 * Math.abs(Math.sin(t * 2 + i)), q = g + t * 2.5; fly(Math.cos(q) * r, Math.sin(q) * r, q + 1.57, i % 2 ? '74,222,128' : '190,242,100', Math.min(1, a * 3), t + i, 16); })]],
+    alice: [[0.7, 'a', (k, a) => { if (k < 0.55) { const h = -130 * (1 - k / 0.55); C(0, h, 20, rgb('125,211,252', 1), true); C(-6, h - 6, 6, W(1), true); ctx.lineWidth = 2; C(0, 0, 80 * k / 0.55, rgb('125,211,252', 0.7)); } else each(6, (i, g) => at(0, 0, g, () => { const r = 90 * go(k - 0.55); L(0, 0, r, 0, rgb('224,242,254', a * 2), 5); [-1, 1].forEach(d => L(r * 0.6, 0, r * 0.85, d * 18, rgb('224,242,254', a * 2), 3)); })); }],
+        [1.2, 's', (k, a, t) => { const r = 55 * go(k); at(0, 0, t, () => { ctx.beginPath(); each(6, (i, g) => ctx[i ? 'lineTo' : 'moveTo'](Math.cos(g) * r, Math.sin(g) * r)); ctx.closePath(); ctx.fillStyle = rgb('186,230,253', a * 0.35); ctx.fill(); ctx.strokeStyle = W(a); ctx.lineWidth = 3; ctx.stroke(); }); ctx.lineWidth = 2; C(0, 0, 240 * go(k), rgb('125,211,252', a * 0.7)); }],
+        [3, 'a', (k, a, t) => { const al = Math.min(1, a * 4); ctx.lineWidth = 4; C(0, 0, 150, rgb('125,211,252', al)); C(0, 0, 105, rgb('224,242,254', al * 0.6)); each(12, (i, g) => { const x = Math.cos(g + t) * 128, y = Math.sin(g + t) * 128; L(x, y, x, y - 30 - 20 * Math.sin(t * 6 + i), rgb('186,230,253', al * 0.8), 6); }); L(-30, -30, 30, 30, rgb('240,249,255', al), 7); L(30, -30, -30, 30, rgb('240,249,255', al), 7); }]],
+    tarra: [[0.5, 's', (k, a) => { at(0, 0, k * 9, () => { L(0, 0, 70, 0, rgb('120,53,15', 1), 8); P([[58, -22], [92, -22], [92, 22], [58, 22]], rgb('156,163,175', 1)); }); A(80, k * 9 - 2.6, 2.6, rgb('239,68,68', a), 14); }],
+        [0.8, 'a', (k, a) => { each(9, (i, g) => { const r = 75 * go(k), h = Math.sin(Math.min(1, k * 1.6) * Math.PI) * 34; at(Math.cos(g) * r, Math.sin(g) * r - h, g + k * 6, () => P([[-9, -6], [8, -9], [11, 7], [-6, 10]], rgb('120,113,108', Math.min(1, a * 2)))); }); ctx.lineWidth = 9 * a + 1; C(0, 0, 85 * go(k), rgb('239,68,68', a)); }],
+        [3, 's', (k, a, t) => { const al = Math.min(1, a * 4); ctx.lineWidth = 5; C(0, 0, 34 + 4 * Math.sin(t * 10), rgb('239,68,68', al)); each(7, i => { const q = (t * 0.9 + i / 7) % 1, x = Math.sin(i * 2.4) * 34, y = 25 - q * 80; L(x - 7, y, x + 7, y, rgb('74,222,128', al * (1 - q)), 5); L(x, y - 7, x, y + 7, rgb('74,222,128', al * (1 - q)), 5); }); }]],
+    murad: [[0.5, 's', (k, a) => { each(4, i => L(-20, (i - 1.5) * 16, 150 * go(k - i * 0.05), (i - 1.5) * 8, rgb(i % 2 ? '204,251,241' : '45,212,191', a), 6 - i)); ctx.lineWidth = 2; C(0, 0, 26, rgb('45,212,191', a)); L(0, 0, Math.cos(-k * 12) * 22, Math.sin(-k * 12) * 22, W(a), 3); }],
+        [4, 's', (k, a, t) => { const al = Math.min(1, a * 6); ctx.lineWidth = 3; C(0, 0, 150, rgb('45,212,191', al)); C(0, 0, 136, rgb('153,246,228', al * 0.5)); each(12, (i, g) => L(Math.cos(g) * 136, Math.sin(g) * 136, Math.cos(g) * 150, Math.sin(g) * 150, W(al), 4)); L(0, 0, Math.cos(t * 1.6) * 125, Math.sin(t * 1.6) * 125, rgb('45,212,191', al * 0.7), 6); L(0, 0, Math.cos(t * 0.3) * 75, Math.sin(t * 0.3) * 75, rgb('204,251,241', al * 0.7), 9); }],
+        [2.1, 's', (k, a, t) => { const n = Math.floor(t / 0.3), q = (t % 0.3) / 0.3; ctx.lineWidth = 3; C(0, 0, 150, rgb('45,212,191', 0.6)); each(3, i => at(0, 0, (n - i) * 2.4, () => { const al = 1 - (q + i) / 3; L(-150, 20, -150 + 300 * (i ? 1 : go(q)), -20, rgb('45,212,191', al), 12 * al); L(-140, 19, -140 + 280 * (i ? 1 : go(q)), -19, W(al), 3); })); }]],
+    butterfly: [[0.6, 's', (k, a) => [0, Math.PI].forEach(o => at(0, 0, o + k * 11, () => { sword(85, '220,38,38', 1); A(80, -1.8, 1.8, rgb('248,113,113', a), 10); }))],
+        [0.55, 's', (k, a) => at(30 + 170 * k, 0, 0, () => { P([[0, -70], [44, -25], [52, 0], [44, 25], [0, 70], [22, 0]], rgb('220,38,38', Math.min(1, a * 2))); A(52, -0.9, 1.8, W(a), 4); })],
+        [0.7, 's', (k, a) => { each(3, j => { ctx.beginPath(); ctx.moveTo(-90, (j - 1) * 10); for (let i = 1; i <= 7; i++) ctx.lineTo(-90 + i * 13, (j - 1) * 10 + Math.sin(i * 7 + j + k * 30) * 14); ctx.strokeStyle = rgb('239,68,68', a); ctx.lineWidth = 4; ctx.stroke(); }); at(0, 0, -2.2 + 3 * go(k), () => sword(110, '185,28,28', a)); }]],
+    lindis: [[0.8, 's', (k, a, t) => { fly(-140 * go(k), 0, 0, '96,165,250', 1, t, 20); ctx.setLineDash([8, 8]); L(-130 * go(k), 0, -15, 0, rgb('147,197,253', a), 3); ctx.setLineDash([]); }],
+        [0.6, 's', (k, a) => each(16, (i, g) => at(0, 0, g, () => { const r = 25 + 125 * go(k); L(r - 30, 0, r, 0, rgb('147,197,253', a), 4); P([[r, -7], [r + 14, 0], [r, 7]], rgb('96,165,250', a)); }))],
+        [0.8, 's', (k, a, t) => { each(9, i => { const x = 180 * Math.min(1, k * 2.4 - (i % 3) * 0.12), y = (i - 4) * 13; if (x > 0) { L(x - 55, y, x, y, rgb('147,197,253', a), 4); P([[x, y - 7], [x + 16, y], [x, y + 7]], W(a)); } }); if (k > 0.4) fly(180, 0, 0, '96,165,250', a * 1.5, t, 30); }]],
+    slimz: [[0.8, 's', (k, a) => { const x = 30 + 430 * k; P([[x - 46, -14], [x + 24, 0], [x - 46, 14]], rgb('249,115,22', 1)); [-0.5, 0, 0.5].forEach(g => L(x - 46, 0, x - 66, g * 24, rgb('34,197,94', 1), 6)); each(3, i => L(x - 140 - i * 20, (i - 1) * 9, x - 76, (i - 1) * 9, rgb('250,204,21', a), 3)); }],
+        [0.7, 's', (k, a) => { each(3, i => { const x = -40 - i * 45; if (k > i * 0.1) each(5, (j, g) => C(x + Math.cos(g) * 16 * (k + 0.3), 14 + Math.sin(g) * 7, 9 * a, W(a * 0.8), true)); }); [-1, 1].forEach(d => at(d * 9, -34, -1.57 + d * 0.22, () => { ctx.fillStyle = W(a); ctx.beginPath(); ctx.ellipse(16, 0, 20, 7, 0, 0, T); ctx.fill(); ctx.fillStyle = rgb('244,114,182', a); ctx.beginPath(); ctx.ellipse(17, 0, 13, 3, 0, 0, T); ctx.fill(); })); }],
+        [1.4, 's', (k, a, t) => { const al = Math.min(1, a * 3); P([[-22, -34], [-26, -62], [-11, -48], [0, -68], [11, -48], [26, -62], [22, -34]], rgb('250,204,21', al)); each(8, (i, g) => { const q = (t * 1.5 + i / 8) % 1; L(Math.cos(g) * 45, Math.sin(g) * 45 - q * 30, Math.cos(g) * 45, Math.sin(g) * 45 - q * 30 - 16, rgb('253,224,71', al * (1 - q)), 4); }); }]],
+    xiaoqing: [[0.55, 's', (k, a) => each(3, j => { ctx.beginPath(); for (let i = 0; i <= 24; i++) { const x = i * 9 * go(k); ctx.lineTo(x, Math.sin(i * 0.6 - k * 14 + j * 2) * 18); } ctx.strokeStyle = rgb(j ? '251,113,133' : '255,228,230', a); ctx.lineWidth = 7 - j * 2; ctx.stroke(); })],
+        [0.85, 's', (k, a) => each(4, i => { const q = (k - i * 0.24) * 4; if (q > 0 && q < 1) at(60 + i * 28, (i % 2 ? 1 : -1) * 16, 0, () => { C(0, 0, 14, rgb('251,113,133', 1), true); [-10, -3, 4, 11].forEach(y => C(12, y, 4.5, rgb('255,228,230', 1), true)); ctx.lineWidth = 4; C(0, 0, 18 + 26 * q, rgb('251,113,133', 1 - q)); }); })],
+        [0.6, 's', (k, a) => at(40 + 110 * go(k), 0, 0, () => { C(0, 0, 30, rgb('251,113,133', a), true); [-27, -9, 9, 27].forEach(y => L(14, y, 48, y * 1.15, rgb('251,113,133', a), 13)); L(-4, 24, 18, 46, rgb('251,113,133', a), 13); A(70, -1.1, 2.2, W(a), 6); })]],
+    duanyue: [[0.8, 's', (k, a) => { at(38, 62, -1.57, () => sword(124, '251,191,36', 1)); A(56, -1.2, 2.4, rgb('253,224,71', 0.5 + 0.5 * Math.sin(k * 20)), 6); }],
+        [0.55, 's', (k, a) => { at(0, 0, -1.9 + 3.8 * go(k), () => sword(130, '217,119,6', Math.min(1, a * 2))); A(115, -1.9, 3.8 * go(k), rgb('253,224,71', a), 20 * a + 2); }],
+        [1.1, 'a', (k, a) => { const al = Math.min(1, a * 3); [[-90, 0.7], [0, 1], [90, 0.7]].forEach(([x, s], i) => { const h = 120 * s * Math.min(1, Math.max(0, k * 3 - i * 0.3)); P([[x - 55 * s, 45], [x, 45 - h], [x + 55 * s, 45]], rgb('146,104,41', al)); P([[x - 14 * s, 45 - h * 0.75], [x, 45 - h], [x + 14 * s, 45 - h * 0.75]], rgb('254,243,199', al)); }); if (k < 0.35) at(0, -200 + 600 * k, 1.57, () => sword(110, '251,191,36', 1)); }]],
+    ligang: [[0.6, 's', (k, a) => at(30 + 210 * k, 0, k * 20, () => { each(3, (i, g) => at(0, 0, g, () => P([[0, -5], [26, 0], [8, 8]], rgb('232,121,249', 1)))); C(0, 0, 9, W(1), true); })],
+        [1, 's', (k, a) => { each(5, (i, g) => { const x = Math.cos(g + k * 3) * 70, y = Math.sin(g + k * 3) * 70; C(x, y, 17, rgb('147,51,234', a * 0.6), true); L(x - 12, y - 12, x + 12, y + 12, W(a), 3); }); ctx.lineWidth = 4; C(0, 0, 150 * k, rgb('192,38,211', a)); }],
+        [1, 's', (k, a) => { each(9, (i, g) => { if (k > i * 0.06) at(0, 0, g - 1.57, () => P([[34, -4], [72, 0], [34, 4]], rgb('240,171,252', Math.min(1, a * 3)))); }); ctx.lineWidth = 5; C(0, 0, 30, rgb('192,38,211', a)); }]],
+    kegelus: [[0.6, 's', (k, a) => each(3, i => at(-i * 34, 0, 0, () => A(46 - i * 8, -1.3, 2.6, rgb(i ? '34,211,238' : '207,250,254', a), 12 - i * 3)))],
+        [1.2, 's', (k, a, t) => { each(3, (i, g) => { const q = g + t * 6, x = Math.cos(q) * 55, y = Math.sin(q) * 55; at(x, y, q + 1.57, () => { ctx.fillStyle = rgb('34,211,238', Math.min(1, a * 3)); ctx.beginPath(); ctx.ellipse(0, 0, 14, 6, 0, 0, T); ctx.fill(); P([[-12, 0], [-23, -8], [-23, 8]], ctx.fillStyle); }); }); A(55, t * 6, 4, rgb('165,243,252', a * 0.6), 3); }],
+        [1.4, 's', (k, a, t) => { const al = Math.min(1, a * 3); ctx.lineWidth = 6; C(0, 0, 48 * go(k), rgb('34,211,238', al)); C(0, 0, 40, rgb('34,211,238', al * 0.2), true); each(10, i => { const q = (t + i / 10) % 1; ctx.lineWidth = 2; C(Math.sin(i * 3) * 55, 45 - q * 110, 4 + i % 3 * 3, rgb('207,250,254', al * (1 - q))); }); }]],
+    moyan: [[0.7, 's', (k, a) => { at(0, 0, k * 10, () => each(6, (i, g) => { const x = Math.cos(g) * 40, y = Math.sin(g) * 40; C(x, y, 7, rgb('168,85,247', a), true); C(x, y, 3, W(a), true); })); ctx.lineWidth = 3; C(0, 0, 40, rgb('216,180,254', a)); }],
+        [0.7, 's', (k, a, t) => { const x = 30 + 210 * k; C(x, 0, 24, rgb('147,51,234', 0.8), true); C(x, 0, 11, W(0.9), true); each(5, (i, g) => { const q = g + t * 17; L(x + Math.cos(q) * 14, Math.sin(q) * 14, x + Math.cos(q + 0.7) * 44, Math.sin(q + 0.7) * 44, rgb('233,213,255', a), 3); }); L(20, 0, x - 26, 0, rgb('168,85,247', a * 0.5), 14); }],
+        [1.5, 's', (k, a, t) => { const al = Math.min(1, a * 3); each(2, i => at(0, 0, (i ? -t : t) * 2, () => { ctx.beginPath(); each(3, (j, g) => ctx[j ? 'lineTo' : 'moveTo'](Math.cos(g) * 80, Math.sin(g) * 80)); ctx.closePath(); ctx.strokeStyle = rgb('192,132,252', al); ctx.lineWidth = 3; ctx.stroke(); })); at(0, -72, 0, () => { ctx.fillStyle = rgb('88,28,135', al); ctx.beginPath(); ctx.ellipse(0, 0, 30, 14 * go(k), 0, 0, T); ctx.fill(); C(0, 0, 6 * go(k), rgb('248,113,113', al), true); }); }]],
+    biluoer: [[0.6, 's', (k, a) => { P([[-48, 8], [-22, -34 * Math.sin(Math.min(1, k * 1.3) * Math.PI)], [2, 8]], rgb('14,165,233', a)); each(10, i => C(-20 - i * 9, Math.sin(i * 4) * 20 - Math.sin(k * Math.PI) * 26, 6 * a, rgb('186,230,253', a), true)); }],
+        [0.7, 's', (k, a) => { each(3, i => { ctx.lineWidth = 7 - i * 2; C(0, 0, 150 * Math.min(1, k * 2 - i * 0.2), rgb('56,189,248', a)); }); [-1, 0, 1].forEach(j => at(0, 0, j * 0.3 - 0.4 + k, () => A(80 + j * 14, -0.8, 1.4, W(a), 6))); }],
+        [0.9, 's', (k, a) => { const x = 240 * (k < 0.3 ? k / 0.3 : 1); C(x, 0, 20, rgb('56,189,248', Math.min(1, a * 3)), true); [-1, 0, 1].forEach(d => { for (let i = 1; i < 9; i++) { ctx.lineWidth = 3; C(x * i / 9, d * 60 * (1 - i / 9) * (1 - k), 6, rgb('186,230,253', a)); } }); }]],
+    maga: [[0.8, 's', (k, a, t) => { bat(30 + 90 * k, Math.sin(k * 10) * 14, '126,34,206', 1, t, 34); each(3, i => bat(20 + 90 * k - 30 * i, (i - 1) * 24, '168,85,247', a, t + i, 14)); }],
+        [0.8, 's', (k, a) => { const x = 240 * go(k); for (let i = 0; i < 14; i++) { ctx.lineWidth = 3; at(x * i / 14 + 12, Math.sin(i + k * 20) * 5, i % 2 ? 0.8 : -0.8, () => C(0, 0, 7, rgb('216,180,254', Math.min(1, a * 3)))); } C(x, 0, 14, rgb('190,24,93', Math.min(1, a * 3)), true); }],
+        [1.3, 's', (k, a, t) => { C(0, -90, 34 * go(k), rgb('159,18,57', a * 0.85), true); each(14, (i, g) => { const r = 30 + 150 * go(k * 0.8); bat(Math.cos(g + k * 2) * r, Math.sin(g + k * 2) * r, '107,33,168', Math.min(1, a * 2), t + i, 18); }); ctx.lineWidth = 6; C(0, 0, 150, rgb('190,24,93', a)); }]]
+    };
+    const cast = castSkillAs;   // 玩家和 AI 都走這裡
+    castSkillAs = function (h, skillCooldowns, skillLevels, id, dx, dy, dist) {
+        const row = h && ART[h.heroKey];
+        if (!row) return cast.apply(this, arguments);
+        const snap = () => [skillCooldowns[id], h.isDashing, h.x | 0, h.y | 0, JSON.stringify(heroSkillStage[h.heroKey] || 0), damageTexts.length, skillEffects.length, projectiles.length, h.statusText, h.statusTimer, h.ccName, h.isUntargetable].join();
+        const ready = ((h.heroKey === 'maga' && id === 1) || (h.heroKey === 'ligang' && id === 3 && h.isPlayer)) && !(skillCooldowns[id] > 0) && skillLevels[id] > 0;
+        const before = snap(), out = cast.apply(this, arguments);
+        if (snap() === before && !ready) return out;   // 沒放出來就不播
+        const l = Math.hypot(dx || 0, dy || 0), ang = l ? Math.atan2(dy, dx) : (h.rotation || 0), [dur, where, draw] = row[id - 1], d = dist || 150;
+        zaFx.push({ type: 'art', h, x: h.x + (where === 'a' ? Math.cos(ang) * d : 0), y: h.y + (where === 'a' ? Math.sin(ang) * d : 0), t: 0, dur, follow: where === 's', ang: where === 's' ? ang : 0, draw });
+        return out;
     };
 })();
 </script>
